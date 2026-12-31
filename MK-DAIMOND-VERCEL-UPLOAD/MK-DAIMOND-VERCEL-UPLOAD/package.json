@@ -1,0 +1,24 @@
+{
+  "name": "md-diamond-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MD Diamond Barcode Data Entry, Karigar Return Jama & Separate Admin Panel (React + Node.js)",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "deploy:build": "npm --prefix server install && npm --prefix client install && npm --prefix client run build",
+    "start": "npm --prefix server start"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.1",
+    "jsonwebtoken": "^9.0.2"
+  }
+}
