@@ -311,7 +311,7 @@ export default function AdminSettings({ onSettingsChanged, onVeparisChanged, onS
             <div>
               <h2 className="card-title" style={{ color: '#065f46' }}>
                 <IndianRupee size={17} color="#059669" />
-                Vepari-Wise Majuri Rate Slabs (Kachu Vajan &rarr; ₹/Carat)
+                Vepari-Wise Majuri Rate Slabs (Current Weight &rarr; ₹/Carat)
               </h2>
               <p className="card-subtitle">
                 Darek Vepari mate alag alag majuri slab set karo — select karo, rate badlo, ane Save Slabs dabavo.

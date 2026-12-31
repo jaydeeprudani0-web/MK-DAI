@@ -166,11 +166,12 @@ function enrichDiamond(diamond, db) {
     : null;
   const vepari = getVepariById(db, diamond.vepariId);
   const slabs = getSlabsForVepari(db, vepari?.id);
-  const majuri = calculateMajuri(diamond.roughWeight, slabs);
   const expectedWt =
     diamond.expectedWeight !== undefined && diamond.expectedWeight !== null
       ? Number(diamond.expectedWeight)
       : Number(diamond.currentWeight ?? diamond.roughWeight ?? 0);
+  const basisWt = Number(diamond.currentWeight ?? expectedWt ?? diamond.roughWeight ?? 0);
+  const majuri = calculateMajuri(basisWt, slabs);
   return {
     ...diamond,
     expectedWeight: round3(expectedWt),
@@ -849,9 +850,10 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
 
   const loss = round3(Math.max(0, issueWt - finalJamaWt));
   const lossPercent = issueWt > 0 ? round2((loss / issueWt) * 100) : 0;
-  const roughMajuri = calculateMajuri(diamond.roughWeight, getSlabsForVepari(db, diamond.vepariId));
-  const appliedRate = roughMajuri.ratePerCarat || Number(karigar.ratePerCarat || 0);
-  const autoLabour = roughMajuri.totalMajuri || round2(finalJamaWt * appliedRate);
+  // Majuri strictly calculated on current / return weight (finalJamaWt) ONLY
+  const currentMajuri = calculateMajuri(finalJamaWt, getSlabsForVepari(db, diamond.vepariId));
+  const appliedRate = currentMajuri.ratePerCarat || Number(karigar.ratePerCarat || 0);
+  const autoLabour = round2(finalJamaWt * appliedRate);
   const labourAmount =
     labourAmountOverride !== undefined && labourAmountOverride !== ''
       ? round2(Math.max(0, Number(labourAmountOverride)))
@@ -905,7 +907,8 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
     weightLoss: loss,
     lossPercent,
     ratePerCarat: appliedRate,
-    majuriSlabLabel: roughMajuri.slabLabel,
+    majuriSlabLabel: currentMajuri.slabLabel,
+    majuriWeightBasis: finalJamaWt,
     roughWeight: diamond.roughWeight,
     labourAmount,
     pieces: Number(pieces || diamond.pieces || 1),
@@ -1181,7 +1184,12 @@ app.get('/api/admin/dashboard', requireAuth, requireAdmin, (_req, res) => {
   const totalRoughCarats = round3(db.diamonds.reduce((s, d) => s + Number(d.roughWeight || 0), 0));
   const totalEstimatedMajuri = round2(
     db.diamonds.reduce(
-      (s, d) => s + calculateMajuri(d.roughWeight, getSlabsForVepari(db, d.vepariId)).totalMajuri,
+      (s, d) =>
+        s +
+        calculateMajuri(
+          d.currentWeight ?? d.expectedWeight ?? d.roughWeight,
+          getSlabsForVepari(db, d.vepariId)
+        ).totalMajuri,
       0
     )
   );

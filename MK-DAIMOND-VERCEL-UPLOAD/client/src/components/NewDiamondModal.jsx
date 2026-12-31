@@ -264,9 +264,10 @@ export default function NewDiamondModal({
               </div>
             </div>
 
-            {/* Live Carat-Wise Majuri Preview (Indian ₹) */}
-            {Number(form.roughWeight) > 0 && (() => {
-              const m = calculateMajuri(form.roughWeight, activeSlabs);
+            {/* Live Carat-Wise Majuri Preview (Current / Expected Weight -> Indian ₹) */}
+            {Number(form.expectedWeight || form.roughWeight) > 0 && (() => {
+              const previewWt = Number(form.expectedWeight || form.roughWeight);
+              const m = calculateMajuri(previewWt, activeSlabs);
               return (
                 <div
                   style={{
@@ -284,12 +285,12 @@ export default function NewDiamondModal({
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: '#065f46', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 4 }}>
                       <IndianRupee size={13} />
-                      Auto Majuri — {selectedVepari?.name || 'Default'} ({m.slabLabel})
+                      Est. Majuri (Current Wt) — {selectedVepari?.name || 'Default'} ({m.slabLabel})
                     </div>
                     <div style={{ fontSize: 12.5, color: '#334155', marginTop: 2 }}>
-                      <span className="mono">{Number(form.roughWeight).toFixed(3)} ct</span> &times;{' '}
+                      <span className="mono">{previewWt.toFixed(3)} ct</span> &times;{' '}
                       <strong className="mono">{formatINR(m.ratePerCarat, 0)}/ct</strong>
-                      {m.belowMin ? ' (default slab)' : ''}
+                      <span style={{ fontSize: 11.5, color: '#64748b' }}> (final majuri Return/Current Wt par)</span>
                     </div>
                   </div>
                   <div className="mono" style={{ fontSize: 22, fontWeight: 800, color: '#047857' }}>

@@ -341,16 +341,15 @@ export default function OperatorPortal({ user, settings, onLogout, addToast }) {
 
   const selectedKarigarObj = karigars.find((k) => k.id === karigarId);
   const packetVepari = (settings?.veparis || []).find((v) => v.id === selectedDiamond?.vepariId);
-  const roughMajuri = selectedDiamond
-    ? calculateMajuri(
-        selectedDiamond.roughWeight,
-        packetVepari?.majuriSlabs || settings?.majuriSlabs
-      )
-    : { totalMajuri: 0, ratePerCarat: 0, slabLabel: '—' };
+  // Majuri strictly calculated on current / return weight (enteredWeight) ONLY
+  const currentWtMajuri =
+    selectedDiamond && enteredWeight > 0
+      ? calculateMajuri(enteredWeight, packetVepari?.majuriSlabs || settings?.majuriSlabs)
+      : { totalMajuri: 0, ratePerCarat: 0, slabLabel: '—' };
   const autoLabour =
-    actionMode === 'jama' && selectedDiamond && returnCondition !== 'rejected'
-      ? roughMajuri.totalMajuri ||
-        (selectedKarigarObj && enteredWeight > 0
+    actionMode === 'jama' && selectedDiamond && enteredWeight > 0 && returnCondition !== 'rejected'
+      ? currentWtMajuri.totalMajuri ||
+        (selectedKarigarObj
           ? Math.round(enteredWeight * Number(selectedKarigarObj.ratePerCarat || 0) * 100) / 100
           : 0)
       : 0;
@@ -417,6 +416,26 @@ export default function OperatorPortal({ user, settings, onLogout, addToast }) {
             >
               <ScanLine size={15} />
               Barcode Desk
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-emerald"
+              onClick={() => {
+                setPortalView('desk');
+                if (selectedDiamond) {
+                  setActionMode(selectedDiamond.status === 'with_karigar' ? 'jama' : 'issue');
+                  setTimeout(() => {
+                    actionSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 60);
+                } else {
+                  focusScanner();
+                  addToast('Scan barcode or pick a packet below to Issue / Return.', 'success');
+                }
+              }}
+            >
+              <ArrowUpRight size={14} />
+              <ArrowDownLeft size={14} />
+              Issue / Return
             </button>
             <button
               type="button"
@@ -1137,7 +1156,9 @@ export default function OperatorPortal({ user, settings, onLogout, addToast }) {
                         </div>
                         {actionMode === 'jama' && (
                           <div className="field">
-                            <label>Majuri ₹ (Auto: {formatINR(autoLabour)})</label>
+                            <label>
+                              Majuri ₹ (Current Wt {formatCarat(enteredWeight)}ct × ₹{currentWtMajuri.ratePerCarat}/ct = {formatINR(autoLabour)})
+                            </label>
                             <input
                               className="input mono"
                               type="number"
