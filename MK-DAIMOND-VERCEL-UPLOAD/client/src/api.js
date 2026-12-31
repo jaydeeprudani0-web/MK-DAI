@@ -124,8 +124,22 @@ export function formatINR(amount, maxDecimals = 2) {
   }).format(Number.isNaN(n) ? 0 : n);
 }
 
-export const DIAMOND_SHAPES = ['Round', 'Princess', 'Oval', 'Emerald', 'Cushion', 'Pear', 'Radiant', 'Marquise', 'Heart'];
+export const DIAMOND_SHAPES = [
+  'Oval',
+  'Cusion',
+  'MQ',
+  'PE',
+  'ST.PE',
+  'ST.OVL',
+  'ST.MQ',
+  'ST.CU',
+  'P.C',
+  'Rediant',
+  'Rose',
+  'Round',
+  'Uniqe',
+];
 export const DIAMOND_COLORS = ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
 export const DIAMOND_CLARITIES = ['FL', 'IF', 'VVS1', 'VVS2', 'VS1', 'VS2', 'SI1', 'SI2', 'I1'];
 export const DIAMOND_GRADES = ['EX', 'VG', 'GD', 'FR'];
-export const PROCESS_STAGES = ['Ready for Issue', 'Sarin', 'Blocking', 'Ghat', 'Table', 'Polish', 'Checking', 'Completed'];
+export const PROCESS_STAGES = ['Ready for Issue', 'Sarin', 'Blocking', 'Ghat', 'Table', 'Polish', 'HPHT', 'HPHT Done', 'Checking', 'Rework', 'Completed'];

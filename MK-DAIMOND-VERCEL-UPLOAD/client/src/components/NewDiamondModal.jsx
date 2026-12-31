@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Gem, IndianRupee } from 'lucide-react';
+import { X, Gem, IndianRupee, Plus } from 'lucide-react';
 import {
   apiRequest,
   calculateMajuri,
@@ -17,9 +17,10 @@ const INITIAL = {
   kapanNo: '',
   lotNo: '',
   jangadNo: '',
+  vepariId: '',
   shape: 'Round',
   roughWeight: '',
-  currentWeight: '',
+  expectedWeight: '',
   pieces: 1,
   color: 'E',
   clarity: 'VVS2',
@@ -34,23 +35,35 @@ export default function NewDiamondModal({
   portal = 'operator',
   editDiamond = null,
   majuriSlabs = DEFAULT_MAJURI_SLABS,
+  veparis = [],
+  shapes = DIAMOND_SHAPES,
+  onVepariAdded,
   onClose,
   onSaved,
 }) {
   const [form, setForm] = useState(INITIAL);
+  const [localVeparis, setLocalVeparis] = useState(veparis);
+  const [showQuickVepari, setShowQuickVepari] = useState(false);
+  const [newVepariName, setNewVepariName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setLocalVeparis(veparis);
+  }, [veparis]);
+
+  useEffect(() => {
+    const defaultVepId = localVeparis[0]?.id || 'vep-default';
     if (editDiamond) {
       setForm({
         barcode: editDiamond.barcode || '',
         kapanNo: editDiamond.kapanNo || '',
         lotNo: editDiamond.lotNo || '',
         jangadNo: editDiamond.jangadNo || '',
+        vepariId: editDiamond.vepariId || defaultVepId,
         shape: editDiamond.shape || 'Round',
         roughWeight: editDiamond.roughWeight ?? '',
-        currentWeight: editDiamond.currentWeight ?? '',
+        expectedWeight: editDiamond.expectedWeight ?? editDiamond.currentWeight ?? '',
         pieces: editDiamond.pieces ?? 1,
         color: editDiamond.color || 'E',
         clarity: editDiamond.clarity || 'VS1',
@@ -61,21 +74,49 @@ export default function NewDiamondModal({
         notes: editDiamond.notes || '',
       });
     } else {
-      setForm(INITIAL);
+      setForm({ ...INITIAL, vepariId: defaultVepId });
     }
   }, [editDiamond]);
 
   const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const selectedVepari =
+    localVeparis.find((v) => v.id === form.vepariId) || localVeparis[0] || null;
+  const activeSlabs =
+    selectedVepari?.majuriSlabs?.length > 0 ? selectedVepari.majuriSlabs : majuriSlabs;
+
+  async function handleQuickAddVepari() {
+    if (!newVepariName.trim()) return;
+    try {
+      const res = await apiRequest('/api/veparis', {
+        method: 'POST',
+        body: { name: newVepariName.trim() },
+        portal: 'admin',
+      });
+      const updated = [...localVeparis, res.vepari];
+      setLocalVeparis(updated);
+      setField('vepariId', res.vepari.id);
+      setNewVepariName('');
+      setShowQuickVepari(false);
+      onVepariAdded?.(res.vepari);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setSaving(true);
     try {
+      const finalExpected =
+        form.expectedWeight !== '' ? Number(form.expectedWeight) : Number(form.roughWeight);
       const payload = {
         ...form,
+        vepariId: form.vepariId || localVeparis[0]?.id || undefined,
         roughWeight: Number(form.roughWeight),
-        currentWeight: form.currentWeight !== '' ? Number(form.currentWeight) : Number(form.roughWeight),
+        expectedWeight: finalExpected,
+        currentWeight: finalExpected,
         pieces: Number(form.pieces || 1),
       };
       const res = editDiamond
@@ -104,12 +145,62 @@ export default function NewDiamondModal({
         <form onSubmit={handleSubmit}>
           <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {error && <div className="error-banner">{error}</div>}
+
+            {/* Vepari Selector */}
+            <div className="field">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label>Vepari / Party (Majuri Slab)</label>
+                {portal === 'admin' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '2px 8px', fontSize: 11.5, color: 'var(--primary)' }}
+                    onClick={() => setShowQuickVepari((s) => !s)}
+                  >
+                    <Plus size={12} /> Add New Vepari
+                  </button>
+                )}
+              </div>
+              {showQuickVepari ? (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="input"
+                    placeholder="Enter new Vepari name..."
+                    value={newVepariName}
+                    onChange={(e) => setNewVepariName(e.target.value)}
+                  />
+                  <button type="button" className="btn btn-emerald btn-sm" onClick={handleQuickAddVepari}>
+                    Save
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowQuickVepari(false)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <select
+                  className="select"
+                  value={form.vepariId || localVeparis[0]?.id || ''}
+                  onChange={(e) => setField('vepariId', e.target.value)}
+                >
+                  {localVeparis.length === 0 ? (
+                    <option value="vep-default">MK Diamond (Default)</option>
+                  ) : (
+                    localVeparis.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}{v.city ? ` (${v.city})` : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
+              )}
+            </div>
+
             <div className="form-grid-3">
               <div className="field">
-                <label>Barcode (Auto if blank)</label>
+                <label>Barcode (Auto 6-digit if blank)</label>
                 <input
                   className="input mono"
-                  placeholder="Auto e.g. MDD-2026-0009"
+                  placeholder="Auto e.g. 100001"
                   value={form.barcode}
                   onChange={(e) => setField('barcode', e.target.value)}
                 />
@@ -160,22 +251,22 @@ export default function NewDiamondModal({
                 />
               </div>
               <div className="field">
-                <label>Current Weight (ct)</label>
+                <label>Expected Weight (ct) *</label>
                 <input
                   className="input mono"
                   type="number"
                   step="0.001"
                   min="0.001"
-                  placeholder="Same as rough"
-                  value={form.currentWeight}
-                  onChange={(e) => setField('currentWeight', e.target.value)}
+                  placeholder="e.g. 1.250"
+                  value={form.expectedWeight}
+                  onChange={(e) => setField('expectedWeight', e.target.value)}
                 />
               </div>
             </div>
 
             {/* Live Carat-Wise Majuri Preview (Indian ₹) */}
             {Number(form.roughWeight) > 0 && (() => {
-              const m = calculateMajuri(form.roughWeight, majuriSlabs);
+              const m = calculateMajuri(form.roughWeight, activeSlabs);
               return (
                 <div
                   style={{
@@ -193,7 +284,7 @@ export default function NewDiamondModal({
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: '#065f46', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 4 }}>
                       <IndianRupee size={13} />
-                      Auto Karigar Majuri ({m.slabLabel})
+                      Auto Majuri — {selectedVepari?.name || 'Default'} ({m.slabLabel})
                     </div>
                     <div style={{ fontSize: 12.5, color: '#334155', marginTop: 2 }}>
                       <span className="mono">{Number(form.roughWeight).toFixed(3)} ct</span> &times;{' '}
@@ -210,9 +301,9 @@ export default function NewDiamondModal({
 
             <div className="form-grid-3">
               <div className="field">
-                <label>Shape</label>
+                <label>Shape / Cut</label>
                 <select className="select" value={form.shape} onChange={(e) => setField('shape', e.target.value)}>
-                  {DIAMOND_SHAPES.map((s) => (
+                  {(shapes && shapes.length > 0 ? shapes : DIAMOND_SHAPES).map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>

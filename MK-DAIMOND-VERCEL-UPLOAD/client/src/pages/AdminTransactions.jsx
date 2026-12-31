@@ -96,10 +96,12 @@ export default function AdminTransactions({ addToast }) {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <select className="select" style={{ width: 155 }} value={type} onChange={(e) => setType(e.target.value)}>
+              <select className="select" style={{ width: 175 }} value={type} onChange={(e) => setType(e.target.value)}>
                 <option value="all">All Types</option>
                 <option value="issue">Issue Only</option>
                 <option value="jama">Return Jama Only</option>
+                <option value="hpht_issue">HPHT Issue Only</option>
+                <option value="hpht_jama">HPHT Jama Only</option>
               </select>
               <select className="select" style={{ width: 200 }} value={karigarId} onChange={(e) => setKarigarId(e.target.value)}>
                 <option value="all">All Karigars</option>

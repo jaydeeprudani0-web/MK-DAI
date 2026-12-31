@@ -10,13 +10,16 @@ import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminDiamonds from './pages/AdminDiamonds.jsx';
 import AdminKarigars from './pages/AdminKarigars.jsx';
 import AdminTransactions from './pages/AdminTransactions.jsx';
+import AdminReports from './pages/AdminReports.jsx';
 import AdminSettings from './pages/AdminSettings.jsx';
 
 export default function App() {
   const [settings, setSettings] = useState({
-    companyName: 'MD Diamond',
+    companyName: 'MK Diamond',
     companyTagline: 'Diamond Packet, Barcode & Karigar Jama System',
     allowOperatorCreatePacket: true,
+    veparis: [],
+    shapes: [],
   });
 
   const [operatorUser, setOperatorUser] = useState(null);
@@ -71,7 +74,7 @@ export default function App() {
   if (booting) {
     return (
       <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontWeight: 600 }}>
-        Loading MD Diamond...
+        Loading MK Diamond...
       </div>
     );
   }
@@ -125,25 +128,42 @@ export default function App() {
             )
           }
         >
-          <Route index element={<AdminDashboard majuriSlabs={settings.majuriSlabs} addToast={addToast} />} />
+          <Route
+            index
+            element={
+              <AdminDashboard
+                majuriSlabs={settings.majuriSlabs}
+                veparis={settings.veparis || []}
+                addToast={addToast}
+              />
+            }
+          />
           <Route
             path="diamonds"
             element={
               <AdminDiamonds
                 companyName={settings.companyName}
                 majuriSlabs={settings.majuriSlabs}
+                veparis={settings.veparis || []}
+                shapes={settings.shapes || []}
+                onVepariAdded={(v) =>
+                  setSettings((s) => ({ ...s, veparis: [...(s.veparis || []), v] }))
+                }
                 addToast={addToast}
               />
             }
           />
           <Route path="karigars" element={<AdminKarigars addToast={addToast} />} />
           <Route path="transactions" element={<AdminTransactions addToast={addToast} />} />
+          <Route path="reports" element={<AdminReports addToast={addToast} />} />
           <Route
             path="settings"
             element={
               <AdminSettings
                 addToast={addToast}
                 onSettingsChanged={(next) => setSettings((s) => ({ ...s, ...next }))}
+                onVeparisChanged={(veparis) => setSettings((s) => ({ ...s, veparis }))}
+                onShapesChanged={(shapes) => setSettings((s) => ({ ...s, shapes }))}
               />
             }
           />

@@ -4,6 +4,9 @@ export function StatusBadge({ status }) {
   if (status === 'with_karigar') {
     return <span className="badge badge-karigar">With Karigar</span>;
   }
+  if (status === 'with_hpht') {
+    return <span className="badge badge-hpht">In HPHT</span>;
+  }
   if (status === 'completed') {
     return <span className="badge badge-completed">Jama Completed</span>;
   }
@@ -19,6 +22,12 @@ export function StatusBadge({ status }) {
 export function TxTypeBadge({ type }) {
   if (type === 'jama') {
     return <span className="badge badge-jama">RETURN JAMA</span>;
+  }
+  if (type === 'hpht_issue') {
+    return <span className="badge badge-hpht">HPHT ISSUE</span>;
+  }
+  if (type === 'hpht_jama') {
+    return <span className="badge badge-hpht-jama">HPHT JAMA</span>;
   }
   return <span className="badge badge-issue">ISSUE (Given)</span>;
 }

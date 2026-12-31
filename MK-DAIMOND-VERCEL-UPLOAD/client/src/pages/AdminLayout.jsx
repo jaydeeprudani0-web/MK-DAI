@@ -6,17 +6,19 @@ import {
   Gem,
   Users,
   ClipboardList,
+  BarChart3,
   Settings,
   LogOut,
   ExternalLink,
 } from 'lucide-react';
 
-export default function AdminLayout({ user, companyName = 'MD Diamond', onLogout }) {
+export default function AdminLayout({ user, companyName = 'MK Diamond', onLogout }) {
   const navItems = [
     { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/diamonds', label: 'Diamond Packets', icon: Gem },
     { to: '/admin/karigars', label: 'Karigar Master', icon: Users },
     { to: '/admin/transactions', label: 'Issue / Jama Ledger', icon: ClipboardList },
+    { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
     { to: '/admin/settings', label: 'Users & Settings', icon: Settings },
   ];
 

@@ -11,22 +11,26 @@ import {
 } from '../api.js';
 import { TxTypeBadge } from '../components/StatusBadge.jsx';
 
-export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, addToast }) {
+export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, veparis = [], addToast }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [calcWeight, setCalcWeight] = useState('');
+  const [calcVepariId, setCalcVepariId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiRequest('/api/admin/dashboard', { portal: 'admin' });
       setData(res);
+      if (res.veparis?.length > 0 && !calcVepariId) {
+        setCalcVepariId(res.veparis[0].id);
+      }
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, calcVepariId]);
 
   useEffect(() => {
     load();
@@ -34,7 +38,13 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, add
 
   const m = data?.metrics || {};
   const maxStage = Math.max(1, ...(data?.stageCounts || []).map((s) => s.count));
-  const activeSlabs = data?.majuriSlabs || majuriSlabs || DEFAULT_MAJURI_SLABS;
+  const vepariList = data?.veparis?.length > 0 ? data.veparis : veparis;
+  const selectedCalcVepari =
+    vepariList.find((v) => v.id === calcVepariId) || vepariList[0] || null;
+  const activeSlabs =
+    selectedCalcVepari?.majuriSlabs?.length > 0
+      ? selectedCalcVepari.majuriSlabs
+      : data?.majuriSlabs || majuriSlabs || DEFAULT_MAJURI_SLABS;
   const calcResult = calculateMajuri(calcWeight, activeSlabs);
 
   return (
@@ -43,7 +53,7 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, add
         <div>
           <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Owner Dashboard</h1>
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-muted)' }}>
-            Live MD Diamond stock, karigar holdings, weight loss &amp; daily jama summary.
+            Live MK Diamond stock, karigar holdings, weight loss &amp; daily jama summary.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -80,7 +90,9 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, add
             <div>
               <div className="kpi-label">With Karigars (Pending)</div>
               <div className="kpi-value">{m.withKarigarCount ?? '—'}</div>
-              <div className="kpi-sub mono">{formatCarat(m.withKarigarCarats)} ct pending</div>
+              <div className="kpi-sub mono">
+                {formatCarat(m.withKarigarCarats)} ct{(m.withHphtCount || 0) > 0 ? ` • HPHT: ${m.withHphtCount}` : ''}
+              </div>
             </div>
             <div className="kpi-icon" style={{ background: 'var(--amber-soft)', color: 'var(--amber)' }}>
               <Users size={20} />
@@ -89,9 +101,9 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, add
 
           <div className="kpi-card">
             <div>
-              <div className="kpi-label">Total Weight (Current)</div>
+              <div className="kpi-label">Total Weight (Expected)</div>
               <div className="kpi-value mono" style={{ fontSize: 23 }}>
-                {formatCarat(m.totalCurrentCarats)}
+                {formatCarat(m.totalExpectedCarats ?? m.totalCurrentCarats)}
               </div>
               <div className="kpi-sub">Rough: {formatCarat(m.totalRoughCarats)} ct</div>
             </div>
@@ -138,6 +150,24 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, add
           <div className="card-body">
             <div className="op-grid" style={{ gridTemplateColumns: '1fr 1.15fr', alignItems: 'stretch' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'center' }}>
+                <div className="field">
+                  <label>Select Vepari / Party</label>
+                  <select
+                    className="select"
+                    value={selectedCalcVepari?.id || ''}
+                    onChange={(e) => setCalcVepariId(e.target.value)}
+                  >
+                    {vepariList.length === 0 ? (
+                      <option value="">MK Diamond (Default)</option>
+                    ) : (
+                      vepariList.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}{v.city ? ` (${v.city})` : ''}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
                 <div className="field">
                   <label>Kachu Vajan / Rough Weight (Carat) Nakho</label>
                   <input

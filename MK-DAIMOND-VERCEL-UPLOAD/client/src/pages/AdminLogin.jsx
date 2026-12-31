@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, ArrowLeft, Lock } from 'lucide-react';
 import { apiRequest, setToken } from '../api.js';
 
-export default function AdminLogin({ companyName = 'MD Diamond', onLogin }) {
+export default function AdminLogin({ companyName = 'MK Diamond', onLogin }) {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin123');
   const [error, setError] = useState('');

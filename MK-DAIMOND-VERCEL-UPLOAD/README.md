@@ -1,6 +1,6 @@
-# MD Diamond — Barcode Data Entry & Karigar Return Jama System
+# MK Diamond — Barcode Data Entry & Karigar Return Jama System
 
-Full-stack **React (Vite) + Node.js (Express)** web application built for **MD Diamond** with persistent storage, USB/Bluetooth & camera barcode scanning, printable CODE128 barcode labels, **complete Diamond Return Jama process** (Pending Queue, Return Condition, Auto Weight Loss, Auto Labour ₹, Printable Return Jama Slip), and a **completely separate Admin Panel**.
+Full-stack **React (Vite) + Node.js (Express)** web application built for **MK Diamond** with persistent storage, USB/Bluetooth & camera barcode scanning, printable CODE128 barcode labels, **complete Diamond Return Jama process** (Pending Queue, Return Condition, Auto Weight Loss, Auto Labour ₹, Printable Return Jama Slip), and a **completely separate Admin Panel**.
 
 ## Portals & Default Logins
 

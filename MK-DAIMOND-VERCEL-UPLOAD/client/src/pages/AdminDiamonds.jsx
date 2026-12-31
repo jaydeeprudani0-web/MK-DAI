@@ -5,7 +5,14 @@ import { StatusBadge } from '../components/StatusBadge.jsx';
 import LabelPrintModal from '../components/LabelPrintModal.jsx';
 import NewDiamondModal from '../components/NewDiamondModal.jsx';
 
-export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJURI_SLABS, addToast }) {
+export default function AdminDiamonds({
+  companyName,
+  majuriSlabs = DEFAULT_MAJURI_SLABS,
+  veparis = [],
+  shapes = [],
+  onVepariAdded,
+  addToast,
+}) {
   const [diamonds, setDiamonds] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -48,17 +55,18 @@ export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJUR
   function exportCsv() {
     downloadCsv(
       `md-diamond-packets-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Barcode', 'Kapan', 'Lot', 'Jangad', 'Shape', 'Rough Wt', 'Current Wt', 'Pcs', 'Color', 'Clarity', 'Cut', 'Majuri Rate/ct (INR)', 'Est Majuri (INR)', 'Stage', 'Status', 'Karigar'],
+      ['Barcode', 'Vepari', 'Kapan', 'Lot', 'Jangad', 'Shape', 'Rough Wt', 'Expected Wt', 'Pcs', 'Color', 'Clarity', 'Cut', 'Majuri Rate/ct (INR)', 'Est Majuri (INR)', 'Stage', 'Status', 'Karigar'],
       diamonds.map((d) => {
         const mj = calculateMajuri(d.roughWeight, majuriSlabs);
         return [
           d.barcode,
+          d.vepariName || '',
           d.kapanNo,
           d.lotNo,
           d.jangadNo,
           d.shape,
           d.roughWeight,
-          d.currentWeight,
+          d.expectedWeight ?? d.currentWeight,
           d.pieces,
           d.color,
           d.clarity,
@@ -123,6 +131,7 @@ export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJUR
                 <option value="all">All Status</option>
                 <option value="in_stock">In Stock</option>
                 <option value="with_karigar">With Karigar</option>
+                <option value="with_hpht">In HPHT</option>
                 <option value="completed">Completed</option>
                 <option value="damaged">Damaged / Hold</option>
                 <option value="rejected">Rejected</option>
@@ -137,7 +146,7 @@ export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJUR
                   <th>Kapan / Lot</th>
                   <th>Shape &amp; Grade</th>
                   <th className="text-right">Rough</th>
-                  <th className="text-right">Current</th>
+                  <th className="text-right">Expected</th>
                   <th className="text-right">Majuri (₹)</th>
                   <th>Stage</th>
                   <th>Status</th>
@@ -164,7 +173,9 @@ export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJUR
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{d.kapanNo} / {d.lotNo}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{d.jangadNo || '—'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {d.vepariName ? `${d.vepariName} • ` : ''}{d.jangadNo || '—'}
+                        </div>
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{d.shape} ({d.pieces} pcs)</div>
@@ -173,7 +184,7 @@ export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJUR
                         </div>
                       </td>
                       <td className="text-right mono">{formatCarat(d.roughWeight)}</td>
-                      <td className="text-right mono" style={{ fontWeight: 700 }}>{formatCarat(d.currentWeight)}</td>
+                      <td className="text-right mono" style={{ fontWeight: 700 }}>{formatCarat(d.expectedWeight ?? d.currentWeight)}</td>
                       <td className="text-right">
                         <div className="mono" style={{ fontWeight: 800, color: '#047857' }}>
                           {formatINR(d.estimatedMajuri ?? mj.totalMajuri)}
@@ -220,6 +231,9 @@ export default function AdminDiamonds({ companyName, majuriSlabs = DEFAULT_MAJUR
           portal="admin"
           editDiamond={editItem}
           majuriSlabs={majuriSlabs}
+          veparis={veparis}
+          shapes={shapes}
+          onVepariAdded={onVepariAdded}
           onClose={() => setShowModal(false)}
           onSaved={(saved, isEdit) => {
             setShowModal(false);

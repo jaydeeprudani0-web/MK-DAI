@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Gem, ShieldCheck, ScanLine } from 'lucide-react';
 import { apiRequest, setToken } from '../api.js';
 
-export default function OperatorLogin({ companyName = 'MD Diamond', onLogin }) {
+export default function OperatorLogin({ companyName = 'MK Diamond', onLogin }) {
   const [username, setUsername] = useState('operator');
   const [password, setPassword] = useState('op123');
   const [error, setError] = useState('');

@@ -24,7 +24,7 @@ export default function JamaReceiptModal({ receipt, onClose }) {
           <div className="receipt-box printable-sticker">
             <div style={{ textAlign: 'center', borderBottom: '1.5px dashed #94a3b8', paddingBottom: 10 }}>
               <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                {receipt.companyName || 'MD Diamond'}
+                {receipt.companyName || 'MK Diamond'}
               </div>
               <div style={{ fontSize: 11.5, color: '#475569' }}>
                 KARIGAR RETURN JAMA RECEIPT {receipt.companyCity ? `• ${receipt.companyCity}` : ''}

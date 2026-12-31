@@ -5,7 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
-import { loadDb, getDb, saveDb, resetDb, getDbPath, DEFAULT_MAJURI_SLABS } from './store.js';
+import { loadDb, getDb, saveDb, resetDb, getDbPath, DEFAULT_MAJURI_SLABS, DEFAULT_SHAPES } from './store.js';
 import { signToken, requireAuth, requireAdmin } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -45,6 +45,12 @@ function getMajuriSlabs(db) {
   const slabs = db?.settings?.majuriSlabs;
   if (Array.isArray(slabs) && slabs.length > 0) return slabs;
   return DEFAULT_MAJURI_SLABS;
+}
+
+function getShapes(db) {
+  const list = db?.settings?.shapes;
+  if (Array.isArray(list) && list.length > 0) return list;
+  return DEFAULT_SHAPES.slice();
 }
 
 function calculateMajuri(roughWeight, slabs = DEFAULT_MAJURI_SLABS) {
@@ -93,13 +99,83 @@ function sanitizeUser(user) {
   return safe;
 }
 
+function normalizeSlabs(rawSlabs) {
+  if (!Array.isArray(rawSlabs) || rawSlabs.length === 0) {
+    return DEFAULT_MAJURI_SLABS.map((s) => ({ ...s }));
+  }
+  return rawSlabs
+    .map((s, idx) => {
+      const minCarat = Number(s.minCarat ?? 0);
+      const maxCarat =
+        s.maxCarat === null || s.maxCarat === '' || s.maxCarat === undefined
+          ? null
+          : Number(s.maxCarat);
+      const ratePerCarat = Number(s.ratePerCarat ?? 0);
+      return {
+        id: s.id || `slab-${idx + 1}`,
+        minCarat,
+        maxCarat,
+        ratePerCarat,
+        label:
+          maxCarat === null
+            ? `${minCarat.toFixed(2)} ct & Up`
+            : `${minCarat.toFixed(2)} to ${maxCarat.toFixed(2)} ct`,
+      };
+    })
+    .sort((a, b) => a.minCarat - b.minCarat);
+}
+
+function getVeparis(db) {
+  if (!Array.isArray(db.veparis) || db.veparis.length === 0) {
+    db.veparis = [
+      {
+        id: 'vep-default',
+        name: `${db.settings?.companyName || 'MK Diamond'} (Default)`,
+        phone: '',
+        city: db.settings?.defaultCity || 'Surat',
+        notes: 'Default company majuri rate slabs',
+        isDefault: true,
+        majuriSlabs: getMajuriSlabs(db).map((s) => ({ ...s })),
+        createdAt: new Date().toISOString(),
+      },
+    ];
+  }
+  return db.veparis;
+}
+
+function getVepariById(db, vepariId) {
+  const list = getVeparis(db);
+  if (vepariId) {
+    const found = list.find((v) => v.id === vepariId);
+    if (found) return found;
+  }
+  return list[0];
+}
+
+function getSlabsForVepari(db, vepariId) {
+  const v = getVepariById(db, vepariId);
+  if (v && Array.isArray(v.majuriSlabs) && v.majuriSlabs.length > 0) {
+    return v.majuriSlabs;
+  }
+  return getMajuriSlabs(db);
+}
+
 function enrichDiamond(diamond, db) {
   const karigar = diamond.assignedKarigarId
     ? db.karigars.find((k) => k.id === diamond.assignedKarigarId) || null
     : null;
-  const majuri = calculateMajuri(diamond.roughWeight, getMajuriSlabs(db));
+  const vepari = getVepariById(db, diamond.vepariId);
+  const slabs = getSlabsForVepari(db, vepari?.id);
+  const majuri = calculateMajuri(diamond.roughWeight, slabs);
+  const expectedWt =
+    diamond.expectedWeight !== undefined && diamond.expectedWeight !== null
+      ? Number(diamond.expectedWeight)
+      : Number(diamond.currentWeight ?? diamond.roughWeight ?? 0);
   return {
     ...diamond,
+    expectedWeight: round3(expectedWt),
+    vepariId: vepari?.id || 'vep-default',
+    vepariName: vepari?.name || 'MK Diamond (Default)',
     assignedKarigarName: karigar ? karigar.name : null,
     assignedKarigarCode: karigar ? karigar.code : null,
     assignedKarigarDept: karigar ? karigar.department : null,
@@ -132,15 +208,18 @@ function enrichKarigar(karigar, db) {
 }
 
 function generateBarcode(db) {
-  const year = new Date().getFullYear();
-  const prefix = (db.settings.barcodePrefix || 'MDD').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  let seq = Number(db.settings.nextPacketSeq || 1);
-  let candidate = `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
-  while (db.diamonds.some((d) => d.barcode.toUpperCase() === candidate.toUpperCase())) {
-    seq += 1;
-    candidate = `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
+  let seq = Number(db.settings.nextPacketSeq || 100001);
+  if (!Number.isFinite(seq) || seq < 100000 || seq > 999999) {
+    seq = 100001;
   }
-  db.settings.nextPacketSeq = seq + 1;
+  let candidate = String(seq).padStart(6, '0').slice(-6);
+  let attempts = 0;
+  while (db.diamonds.some((d) => String(d.barcode) === candidate) && attempts < 1000000) {
+    seq = seq >= 999999 ? 100000 : seq + 1;
+    candidate = String(seq).padStart(6, '0').slice(-6);
+    attempts += 1;
+  }
+  db.settings.nextPacketSeq = seq >= 999999 ? 100000 : seq + 1;
   return candidate;
 }
 
@@ -161,7 +240,7 @@ function isSameLocalDay(isoString, refDate = new Date()) {
 
 // ─── Health & Public Config ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'MD Diamond API', dbPath: path.basename(getDbPath()) });
+  res.json({ ok: true, service: 'MK Diamond API', dbPath: path.basename(getDbPath()) });
 });
 
 app.get('/api/public/settings', (_req, res) => {
@@ -172,7 +251,128 @@ app.get('/api/public/settings', (_req, res) => {
     barcodePrefix: db.settings.barcodePrefix,
     allowOperatorCreatePacket: Boolean(db.settings.allowOperatorCreatePacket),
     majuriSlabs: getMajuriSlabs(db),
+    shapes: getShapes(db),
+    veparis: getVeparis(db),
   });
+});
+
+// ─── Diamond Shapes / Cuts Master Routes ────────────────────────────────
+app.get('/api/shapes', requireAuth, (_req, res) => {
+  const db = getDb();
+  res.json({ shapes: getShapes(db) });
+});
+
+app.post('/api/shapes', requireAuth, requireAdmin, (req, res) => {
+  const rawName = String(req.body?.name || '').trim();
+  if (!rawName) {
+    return res.status(400).json({ error: 'Cut / Shape name is required.' });
+  }
+  const db = getDb();
+  const list = getShapes(db);
+  if (list.some((s) => s.toLowerCase() === rawName.toLowerCase())) {
+    return res.status(409).json({ error: `Cut / Shape "${rawName}" already exists.` });
+  }
+  list.push(rawName);
+  db.settings.shapes = list;
+  saveDb(db);
+  res.status(201).json({ shapes: list, added: rawName });
+});
+
+app.delete('/api/shapes/:name', requireAuth, requireAdmin, (req, res) => {
+  const target = decodeURIComponent(req.params.name || '').trim();
+  const db = getDb();
+  const list = getShapes(db);
+  if (list.length <= 1) {
+    return res.status(400).json({ error: 'At least one Cut / Shape must remain.' });
+  }
+  const idx = list.findIndex((s) => s.toLowerCase() === target.toLowerCase());
+  if (idx === -1) {
+    return res.status(404).json({ error: `Cut / Shape "${target}" not found.` });
+  }
+  list.splice(idx, 1);
+  db.settings.shapes = list;
+  saveDb(db);
+  res.json({ shapes: list });
+});
+
+// ─── Vepari (Party / Merchant) & Per-Vepari Majuri Slab Routes ──────────
+app.get('/api/veparis', requireAuth, (_req, res) => {
+  const db = getDb();
+  res.json({ veparis: getVeparis(db) });
+});
+
+app.post('/api/veparis', requireAuth, requireAdmin, (req, res) => {
+  const { name, phone, city, notes, majuriSlabs } = req.body || {};
+  if (!name || !String(name).trim()) {
+    return res.status(400).json({ error: 'Vepari name is required.' });
+  }
+  const db = getDb();
+  const list = getVeparis(db);
+  const cleanName = String(name).trim();
+  if (list.some((v) => v.name.toLowerCase() === cleanName.toLowerCase())) {
+    return res.status(409).json({ error: `Vepari "${cleanName}" already exists.` });
+  }
+
+  const vepari = {
+    id: makeId('vep'),
+    name: cleanName,
+    phone: String(phone || '').trim(),
+    city: String(city || 'Surat').trim(),
+    notes: String(notes || '').trim(),
+    isDefault: false,
+    majuriSlabs: normalizeSlabs(majuriSlabs || getMajuriSlabs(db)),
+    createdAt: new Date().toISOString(),
+  };
+  list.push(vepari);
+  saveDb(db);
+  res.status(201).json({ vepari });
+});
+
+app.put('/api/veparis/:id', requireAuth, requireAdmin, (req, res) => {
+  const db = getDb();
+  const list = getVeparis(db);
+  const idx = list.findIndex((v) => v.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Vepari not found.' });
+
+  const existing = list[idx];
+  const { name, phone, city, notes, majuriSlabs } = req.body || {};
+  const nextSlabs = majuriSlabs ? normalizeSlabs(majuriSlabs) : existing.majuriSlabs;
+
+  list[idx] = {
+    ...existing,
+    name: name !== undefined ? String(name).trim() || existing.name : existing.name,
+    phone: phone !== undefined ? String(phone).trim() : existing.phone,
+    city: city !== undefined ? String(city).trim() : existing.city,
+    notes: notes !== undefined ? String(notes).trim() : existing.notes,
+    majuriSlabs: nextSlabs,
+  };
+
+  if (existing.isDefault || idx === 0) {
+    db.settings.majuriSlabs = nextSlabs.map((s) => ({ ...s }));
+  }
+
+  saveDb(db);
+  res.json({ vepari: list[idx] });
+});
+
+app.delete('/api/veparis/:id', requireAuth, requireAdmin, (req, res) => {
+  const db = getDb();
+  const list = getVeparis(db);
+  if (list.length <= 1) {
+    return res.status(400).json({ error: 'Cannot delete the last remaining Vepari.' });
+  }
+  const idx = list.findIndex((v) => v.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Vepari not found.' });
+  if (list[idx].isDefault) {
+    return res.status(400).json({ error: 'Cannot delete the default Vepari.' });
+  }
+  const fallbackId = list.find((v) => v.id !== req.params.id)?.id || 'vep-default';
+  for (const d of db.diamonds) {
+    if (d.vepariId === req.params.id) d.vepariId = fallbackId;
+  }
+  list.splice(idx, 1);
+  saveDb(db);
+  res.json({ ok: true });
 });
 
 // ─── Auth Routes ────────────────────────────────────────────────────────
@@ -337,7 +537,9 @@ app.get('/api/diamonds', requireAuth, (req, res) => {
 app.get('/api/diamonds/pending-karigar', requireAuth, (req, res) => {
   const db = getDb();
   const { karigarId, search } = req.query;
-  let items = db.diamonds.filter((d) => d.status === 'with_karigar');
+  let items = db.diamonds.filter(
+    (d) => d.status === 'with_karigar' || d.status === 'with_hpht'
+  );
 
   if (karigarId && karigarId !== 'all') {
     items = items.filter((d) => d.assignedKarigarId === karigarId);
@@ -381,7 +583,7 @@ app.get('/api/diamonds/barcode/:barcode', requireAuth, (req, res) => {
   }
   if (!diamond) {
     return res.status(404).json({
-      error: `Barcode "${code}" not found in MD Diamond database.`,
+      error: `Barcode "${code}" not found in MK Diamond database.`,
     });
   }
 
@@ -415,7 +617,9 @@ app.post('/api/diamonds', requireAuth, (req, res) => {
     jangadNo,
     shape,
     roughWeight,
+    expectedWeight,
     currentWeight,
+    vepariId,
     pieces,
     color,
     clarity,
@@ -440,6 +644,14 @@ app.post('/api/diamonds', requireAuth, (req, res) => {
     return res.status(409).json({ error: `Barcode "${finalBarcode}" already exists.` });
   }
 
+  const finalExpected =
+    expectedWeight !== undefined && expectedWeight !== ''
+      ? Number(expectedWeight)
+      : currentWeight !== undefined && currentWeight !== ''
+      ? Number(currentWeight)
+      : finalRough;
+  const resolvedVepari = getVepariById(db, vepariId);
+
   const now = new Date().toISOString();
   const diamond = {
     id: makeId('dm'),
@@ -447,9 +659,11 @@ app.post('/api/diamonds', requireAuth, (req, res) => {
     kapanNo: String(kapanNo || 'KP-NEW').trim().toUpperCase(),
     lotNo: String(lotNo || 'L-01').trim().toUpperCase(),
     jangadNo: String(jangadNo || '').trim().toUpperCase(),
+    vepariId: resolvedVepari?.id || 'vep-default',
     shape: String(shape || 'Round').trim(),
     roughWeight: round3(finalRough),
-    currentWeight: round3(currentWeight !== undefined && currentWeight !== '' ? Number(currentWeight) : finalRough),
+    expectedWeight: round3(finalExpected),
+    currentWeight: round3(finalExpected),
     pieces: Math.max(1, Number(pieces || 1)),
     color: String(color || 'E').trim().toUpperCase(),
     clarity: String(clarity || 'VS1').trim().toUpperCase(),
@@ -493,8 +707,20 @@ app.put('/api/diamonds/:id', requireAuth, requireAdmin, (req, res) => {
     lotNo: body.lotNo !== undefined ? String(body.lotNo).trim().toUpperCase() : existing.lotNo,
     jangadNo: body.jangadNo !== undefined ? String(body.jangadNo).trim().toUpperCase() : existing.jangadNo,
     shape: body.shape !== undefined ? String(body.shape).trim() : existing.shape,
+    vepariId: body.vepariId !== undefined ? getVepariById(db, body.vepariId).id : existing.vepariId,
     roughWeight: body.roughWeight !== undefined ? round3(body.roughWeight) : existing.roughWeight,
-    currentWeight: body.currentWeight !== undefined ? round3(body.currentWeight) : existing.currentWeight,
+    expectedWeight:
+      body.expectedWeight !== undefined
+        ? round3(body.expectedWeight)
+        : body.currentWeight !== undefined
+        ? round3(body.currentWeight)
+        : existing.expectedWeight ?? existing.currentWeight,
+    currentWeight:
+      body.expectedWeight !== undefined
+        ? round3(body.expectedWeight)
+        : body.currentWeight !== undefined
+        ? round3(body.currentWeight)
+        : existing.currentWeight,
     pieces: body.pieces !== undefined ? Math.max(1, Number(body.pieces || 1)) : existing.pieces,
     color: body.color !== undefined ? String(body.color).trim().toUpperCase() : existing.color,
     clarity: body.clarity !== undefined ? String(body.clarity).trim().toUpperCase() : existing.clarity,
@@ -623,7 +849,7 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
 
   const loss = round3(Math.max(0, issueWt - finalJamaWt));
   const lossPercent = issueWt > 0 ? round2((loss / issueWt) * 100) : 0;
-  const roughMajuri = calculateMajuri(diamond.roughWeight, getMajuriSlabs(db));
+  const roughMajuri = calculateMajuri(diamond.roughWeight, getSlabsForVepari(db, diamond.vepariId));
   const appliedRate = roughMajuri.ratePerCarat || Number(karigar.ratePerCarat || 0);
   const autoLabour = roughMajuri.totalMajuri || round2(finalJamaWt * appliedRate);
   const labourAmount =
@@ -693,6 +919,176 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
 
   res.status(201).json({
     message: `Return Jama saved for ${diamond.barcode} from ${karigar.name} (Loss: ${loss} ct • ${condition.toUpperCase()}).`,
+    diamond: enrichDiamond(diamond, db),
+    transaction: tx,
+    receipt: {
+      companyName: db.settings.companyName,
+      companyCity: db.settings.defaultCity || 'Surat',
+      ...tx,
+      newStatus: nextStatus,
+    },
+  });
+});
+
+// ─── HPHT Issue & HPHT Jama Routes ──────────────────────────────────────
+app.post('/api/transactions/hpht-issue', requireAuth, (req, res) => {
+  const { diamondId, barcode, hphtParty, karigarId, issueWeight, pieces, notes } = req.body || {};
+  const db = getDb();
+
+  const diamond = diamondId
+    ? db.diamonds.find((d) => d.id === diamondId)
+    : db.diamonds.find((d) => d.barcode.toUpperCase() === String(barcode || '').trim().toUpperCase());
+  if (!diamond) return res.status(404).json({ error: 'Diamond packet not found.' });
+
+  const karigar = karigarId ? db.karigars.find((k) => k.id === karigarId) : null;
+  const partyName = String(hphtParty || (karigar ? karigar.name : 'HPHT Lab')).trim();
+  const wt =
+    issueWeight !== undefined && issueWeight !== ''
+      ? round3(issueWeight)
+      : round3(diamond.currentWeight ?? diamond.expectedWeight ?? diamond.roughWeight);
+  if (!wt || wt <= 0) {
+    return res.status(400).json({ error: 'HPHT Issue weight must be greater than 0.' });
+  }
+
+  const now = new Date().toISOString();
+  diamond.status = 'with_hpht';
+  diamond.stage = 'HPHT';
+  diamond.hphtParty = partyName;
+  diamond.assignedKarigarId = karigar ? karigar.id : null;
+  diamond.assignedAt = now;
+  diamond.lastIssueWeight = wt;
+  diamond.updatedAt = now;
+
+  const tx = {
+    id: makeId('tx'),
+    txNo: generateTxNo(db),
+    diamondId: diamond.id,
+    barcode: diamond.barcode,
+    kapanNo: diamond.kapanNo,
+    lotNo: diamond.lotNo,
+    shape: diamond.shape,
+    karigarId: karigar ? karigar.id : null,
+    karigarName: partyName,
+    karigarCode: karigar ? karigar.code : 'HPHT',
+    type: 'hpht_issue',
+    stage: 'HPHT Issue',
+    issueWeight: wt,
+    jamaWeight: null,
+    weightLoss: 0,
+    pieces: Number(pieces || diamond.pieces || 1),
+    operatorName: req.user.name,
+    notes: String(notes || '').trim(),
+    createdAt: now,
+  };
+
+  db.transactions.unshift(tx);
+  saveDb(db);
+
+  res.status(201).json({
+    message: `${diamond.barcode} issued to HPHT (${partyName}).`,
+    diamond: enrichDiamond(diamond, db),
+    transaction: tx,
+  });
+});
+
+app.post('/api/transactions/hpht-jama', requireAuth, (req, res) => {
+  const {
+    diamondId,
+    barcode,
+    hphtParty,
+    karigarId,
+    jamaWeight,
+    pieces,
+    returnCondition = 'ok',
+    markCompleted,
+    notes,
+  } = req.body || {};
+  const db = getDb();
+
+  const diamond = diamondId
+    ? db.diamonds.find((d) => d.id === diamondId)
+    : db.diamonds.find((d) => d.barcode.toUpperCase() === String(barcode || '').trim().toUpperCase());
+  if (!diamond) return res.status(404).json({ error: 'Diamond packet not found.' });
+
+  const finalJamaWt = round3(jamaWeight);
+  if (!finalJamaWt || finalJamaWt <= 0) {
+    return res.status(400).json({ error: 'Please enter valid HPHT Jama weight (carats > 0).' });
+  }
+
+  const issueWt = round3(diamond.lastIssueWeight || diamond.currentWeight || diamond.expectedWeight || finalJamaWt);
+  if (finalJamaWt > issueWt + 0.001) {
+    return res.status(400).json({
+      error: `HPHT Jama weight (${finalJamaWt} ct) cannot exceed issued weight (${issueWt} ct).`,
+    });
+  }
+
+  const validConditions = ['ok', 'rework', 'damaged', 'rejected'];
+  const condition = validConditions.includes(String(returnCondition).toLowerCase())
+    ? String(returnCondition).toLowerCase()
+    : 'ok';
+
+  const karigar = karigarId ? db.karigars.find((k) => k.id === karigarId) : null;
+  const partyName = String(hphtParty || diamond.hphtParty || (karigar ? karigar.name : 'HPHT Lab')).trim();
+  const loss = round3(Math.max(0, issueWt - finalJamaWt));
+  const lossPercent = issueWt > 0 ? round2((loss / issueWt) * 100) : 0;
+  const now = new Date().toISOString();
+
+  let nextStatus = 'in_stock';
+  let nextStage = 'HPHT Done';
+  if (condition === 'damaged') {
+    nextStatus = 'damaged';
+    nextStage = 'Damaged / Hold';
+  } else if (condition === 'rejected') {
+    nextStatus = 'rejected';
+    nextStage = 'Rejected';
+  } else if (condition === 'rework') {
+    nextStatus = 'in_stock';
+    nextStage = 'Rework';
+  } else if (markCompleted) {
+    nextStatus = 'completed';
+    nextStage = 'Completed';
+  }
+
+  diamond.currentWeight = finalJamaWt;
+  diamond.status = nextStatus;
+  diamond.stage = nextStage;
+  diamond.hphtParty = null;
+  diamond.assignedKarigarId = null;
+  diamond.assignedAt = null;
+  diamond.pieces = Math.max(1, Number(pieces || diamond.pieces || 1));
+  diamond.updatedAt = now;
+
+  const tx = {
+    id: makeId('tx'),
+    txNo: generateTxNo(db),
+    diamondId: diamond.id,
+    barcode: diamond.barcode,
+    kapanNo: diamond.kapanNo,
+    lotNo: diamond.lotNo,
+    shape: diamond.shape,
+    karigarId: karigar ? karigar.id : null,
+    karigarName: partyName,
+    karigarCode: karigar ? karigar.code : 'HPHT',
+    type: 'hpht_jama',
+    stage: nextStage,
+    returnCondition: condition,
+    issueWeight: issueWt,
+    jamaWeight: finalJamaWt,
+    weightLoss: loss,
+    lossPercent,
+    ratePerCarat: 0,
+    labourAmount: 0,
+    pieces: Number(pieces || diamond.pieces || 1),
+    operatorName: req.user.name,
+    notes: String(notes || '').trim(),
+    createdAt: now,
+  };
+
+  db.transactions.unshift(tx);
+  saveDb(db);
+
+  res.status(201).json({
+    message: `HPHT Jama saved for ${diamond.barcode} (${partyName} • Loss: ${loss} ct).`,
     diamond: enrichDiamond(diamond, db),
     transaction: tx,
     receipt: {
@@ -777,15 +1173,22 @@ app.get('/api/admin/dashboard', requireAuth, requireAdmin, (_req, res) => {
   const totalPackets = db.diamonds.length;
   const inStockCount = db.diamonds.filter((d) => d.status === 'in_stock').length;
   const withKarigarCount = db.diamonds.filter((d) => d.status === 'with_karigar').length;
+  const withHphtCount = db.diamonds.filter((d) => d.status === 'with_hpht').length;
   const completedCount = db.diamonds.filter((d) => d.status === 'completed').length;
   const damagedCount = db.diamonds.filter((d) => d.status === 'damaged').length;
   const rejectedCount = db.diamonds.filter((d) => d.status === 'rejected').length;
 
   const totalRoughCarats = round3(db.diamonds.reduce((s, d) => s + Number(d.roughWeight || 0), 0));
   const totalEstimatedMajuri = round2(
-    db.diamonds.reduce((s, d) => s + calculateMajuri(d.roughWeight, getMajuriSlabs(db)).totalMajuri, 0)
+    db.diamonds.reduce(
+      (s, d) => s + calculateMajuri(d.roughWeight, getSlabsForVepari(db, d.vepariId)).totalMajuri,
+      0
+    )
   );
-  const totalCurrentCarats = round3(db.diamonds.reduce((s, d) => s + Number(d.currentWeight || 0), 0));
+  const totalExpectedCarats = round3(
+    db.diamonds.reduce((s, d) => s + Number(d.expectedWeight ?? d.currentWeight ?? 0), 0)
+  );
+  const totalCurrentCarats = totalExpectedCarats;
   const withKarigarCarats = round3(
     db.diamonds
       .filter((d) => d.status === 'with_karigar')
@@ -830,10 +1233,12 @@ app.get('/api/admin/dashboard', requireAuth, requireAdmin, (_req, res) => {
       totalPackets,
       inStockCount,
       withKarigarCount,
+      withHphtCount,
       completedCount,
       damagedCount,
       rejectedCount,
       totalRoughCarats,
+      totalExpectedCarats,
       totalCurrentCarats,
       withKarigarCarats,
       todayIssueCount,
@@ -846,10 +1251,99 @@ app.get('/api/admin/dashboard', requireAuth, requireAdmin, (_req, res) => {
       activeKarigars: db.karigars.filter((k) => k.active).length,
     },
     majuriSlabs: getMajuriSlabs(db),
+    shapes: getShapes(db),
+    veparis: getVeparis(db),
     stageCounts: Object.entries(stageCounts).map(([stage, count]) => ({ stage, count })),
     karigarSummary,
     recentTransactions,
   });
+});
+
+// ─── Karigar Production Report (Ketla Hira Banavya) ─────────────────────
+app.get('/api/admin/reports/karigars', requireAuth, requireAdmin, (req, res) => {
+  const db = getDb();
+  const { from, to, karigarId } = req.query;
+
+  let jamaTxs = db.transactions.filter((t) => t.type === 'jama');
+  if (from) {
+    jamaTxs = jamaTxs.filter((t) => t.createdAt.slice(0, 10) >= String(from));
+  }
+  if (to) {
+    jamaTxs = jamaTxs.filter((t) => t.createdAt.slice(0, 10) <= String(to));
+  }
+  if (karigarId && karigarId !== 'all') {
+    jamaTxs = jamaTxs.filter((t) => t.karigarId === karigarId);
+  }
+
+  const targetKarigars =
+    karigarId && karigarId !== 'all'
+      ? db.karigars.filter((k) => k.id === karigarId)
+      : db.karigars;
+
+  const rows = targetKarigars.map((k) => {
+    const kTxs = jamaTxs.filter((t) => t.karigarId === k.id);
+    const totalDiamondsMade = kTxs.length;
+    const totalPiecesMade = kTxs.reduce((s, t) => s + Number(t.pieces || 1), 0);
+    const okCount = kTxs.filter((t) => !t.returnCondition || t.returnCondition === 'ok').length;
+    const reworkCount = kTxs.filter((t) => t.returnCondition === 'rework').length;
+    const damagedCount = kTxs.filter((t) => t.returnCondition === 'damaged').length;
+    const rejectedCount = kTxs.filter((t) => t.returnCondition === 'rejected').length;
+    const totalIssueWeight = round3(kTxs.reduce((s, t) => s + Number(t.issueWeight || 0), 0));
+    const totalReturnWeight = round3(kTxs.reduce((s, t) => s + Number(t.jamaWeight || 0), 0));
+    const totalLossWeight = round3(kTxs.reduce((s, t) => s + Number(t.weightLoss || 0), 0));
+    const lossPercent = totalIssueWeight > 0 ? round2((totalLossWeight / totalIssueWeight) * 100) : 0;
+    const totalLabourAmount = round2(kTxs.reduce((s, t) => s + Number(t.labourAmount || 0), 0));
+    const pendingCount = db.diamonds.filter(
+      (d) => d.status === 'with_karigar' && d.assignedKarigarId === k.id
+    ).length;
+
+    return {
+      karigarId: k.id,
+      karigarCode: k.code,
+      karigarName: k.name,
+      department: k.department,
+      active: k.active,
+      totalDiamondsMade,
+      totalPiecesMade,
+      okCount,
+      reworkCount,
+      damagedCount,
+      rejectedCount,
+      totalIssueWeight,
+      totalReturnWeight,
+      totalLossWeight,
+      lossPercent,
+      totalLabourAmount,
+      pendingCount,
+    };
+  });
+
+  rows.sort((a, b) => b.totalDiamondsMade - a.totalDiamondsMade || b.totalLabourAmount - a.totalLabourAmount);
+
+  const totalIssueAll = round3(rows.reduce((s, r) => s + r.totalIssueWeight, 0));
+  const totalLossAll = round3(rows.reduce((s, r) => s + r.totalLossWeight, 0));
+
+  const totals = {
+    totalDiamondsMade: rows.reduce((s, r) => s + r.totalDiamondsMade, 0),
+    totalPiecesMade: rows.reduce((s, r) => s + r.totalPiecesMade, 0),
+    okCount: rows.reduce((s, r) => s + r.okCount, 0),
+    reworkCount: rows.reduce((s, r) => s + r.reworkCount, 0),
+    damagedCount: rows.reduce((s, r) => s + r.damagedCount, 0),
+    rejectedCount: rows.reduce((s, r) => s + r.rejectedCount, 0),
+    totalIssueWeight: totalIssueAll,
+    totalReturnWeight: round3(rows.reduce((s, r) => s + r.totalReturnWeight, 0)),
+    totalLossWeight: totalLossAll,
+    lossPercent: totalIssueAll > 0 ? round2((totalLossAll / totalIssueAll) * 100) : 0,
+    totalLabourAmount: round2(rows.reduce((s, r) => s + r.totalLabourAmount, 0)),
+    pendingCount: rows.reduce((s, r) => s + r.pendingCount, 0),
+  };
+
+  const recentCompleted = jamaTxs
+    .slice()
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 100);
+
+  res.json({ rows, totals, recentCompleted });
 });
 
 app.get('/api/admin/users', requireAuth, requireAdmin, (_req, res) => {
@@ -930,7 +1424,7 @@ app.put('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
     allowOperatorCreatePacket,
     majuriSlabs,
   } = req.body || {};
-  if (companyName !== undefined) db.settings.companyName = String(companyName).trim() || 'MD Diamond';
+  if (companyName !== undefined) db.settings.companyName = String(companyName).trim() || 'MK Diamond';
   if (companyTagline !== undefined) db.settings.companyTagline = String(companyTagline).trim();
   if (barcodePrefix !== undefined) {
     db.settings.barcodePrefix =
@@ -1000,7 +1494,7 @@ if (!process.env.VERCEL && fs.existsSync(clientDist)) {
 
 if (!process.env.VERCEL) {
   app.listen(PORT, HOST, () => {
-    console.log(`💎 MD Diamond server running on http://${HOST}:${PORT}`);
+    console.log(`💎 MK Diamond server running on http://${HOST}:${PORT}`);
     console.log(`📦 Persistent DB: ${getDbPath()}`);
   });
 }

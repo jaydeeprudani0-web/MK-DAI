@@ -307,6 +307,122 @@ a {
   color: #991b1b;
   border: 1px solid #fecaca;
 }
+.badge-hpht {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+.badge-hpht-jama {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #c4b5fd;
+}
+
+.mode-tabs-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--surface-alt);
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.mode-tab.active-hpht {
+  background: #7e22ce;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(126, 34, 206, 0.25);
+}
+
+.mode-tab.active-hpht-jama {
+  background: #5b21b6;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(91, 33, 182, 0.25);
+}
+
+.btn-purple {
+  background: #7e22ce;
+  color: #fff;
+}
+.btn-purple:hover:not(:disabled) {
+  background: #6b21a8;
+}
+
+/* ── Packet Tracking Timeline ────────────────────────── */
+.track-timeline {
+  position: relative;
+  padding-left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.track-timeline::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: #cbd5e1;
+}
+.track-step {
+  position: relative;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.track-dot {
+  position: absolute;
+  left: -25px;
+  top: 15px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--primary);
+  border: 2.5px solid #fff;
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.track-dot.jama {
+  background: var(--emerald);
+  box-shadow: 0 0 0 2px var(--emerald);
+}
+.track-dot.hpht {
+  background: #7e22ce;
+  box-shadow: 0 0 0 2px #7e22ce;
+}
+.track-dot.created {
+  background: #0f172a;
+  box-shadow: 0 0 0 2px #0f172a;
+}
+
+.cut-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border-strong);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+}
+.cut-pill button {
+  border: none;
+  background: transparent;
+  color: var(--rose);
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .mode-tabs-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 /* ── Return Jama Receipt Slip ────────────────────────── */
 .receipt-box {
