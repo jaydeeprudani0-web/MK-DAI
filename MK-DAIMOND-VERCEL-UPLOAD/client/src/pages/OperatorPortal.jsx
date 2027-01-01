@@ -341,16 +341,18 @@ export default function OperatorPortal({ user, settings, onLogout, addToast }) {
 
   const selectedKarigarObj = karigars.find((k) => k.id === karigarId);
   const packetVepari = (settings?.veparis || []).find((v) => v.id === selectedDiamond?.vepariId);
-  // Majuri strictly calculated on current / return weight (enteredWeight) ONLY
-  const currentWtMajuri =
-    selectedDiamond && enteredWeight > 0
-      ? calculateMajuri(enteredWeight, packetVepari?.majuriSlabs || settings?.majuriSlabs)
-      : { totalMajuri: 0, ratePerCarat: 0, slabLabel: '—' };
+  // Majuri strictly calculated on Rough Weight ONLY (expectedWeight is for print only)
+  const roughWtMajuri = selectedDiamond
+    ? calculateMajuri(
+        selectedDiamond.roughWeight,
+        packetVepari?.majuriSlabs || settings?.majuriSlabs
+      )
+    : { totalMajuri: 0, ratePerCarat: 0, slabLabel: '—' };
   const autoLabour =
-    actionMode === 'jama' && selectedDiamond && enteredWeight > 0 && returnCondition !== 'rejected'
-      ? currentWtMajuri.totalMajuri ||
+    actionMode === 'jama' && selectedDiamond && returnCondition !== 'rejected'
+      ? roughWtMajuri.totalMajuri ||
         (selectedKarigarObj
-          ? Math.round(enteredWeight * Number(selectedKarigarObj.ratePerCarat || 0) * 100) / 100
+          ? Math.round(Number(selectedDiamond.roughWeight || 0) * Number(selectedKarigarObj.ratePerCarat || 0) * 100) / 100
           : 0)
       : 0;
 
@@ -1157,7 +1159,7 @@ export default function OperatorPortal({ user, settings, onLogout, addToast }) {
                         {actionMode === 'jama' && (
                           <div className="field">
                             <label>
-                              Majuri ₹ (Current Wt {formatCarat(enteredWeight)}ct × ₹{currentWtMajuri.ratePerCarat}/ct = {formatINR(autoLabour)})
+                              Majuri ₹ (Rough Wt {formatCarat(selectedDiamond?.roughWeight)}ct &times; ₹{roughWtMajuri.ratePerCarat}/ct = {formatINR(autoLabour)})
                             </label>
                             <input
                               className="input mono"
@@ -1399,6 +1401,7 @@ export default function OperatorPortal({ user, settings, onLogout, addToast }) {
         <LabelPrintModal
           diamond={showPrint}
           companyName={settings?.companyName || 'MK Diamond'}
+          companyPhone={settings?.companyPhone || '9033718186'}
           onClose={() => setShowPrint(null)}
         />
       )}

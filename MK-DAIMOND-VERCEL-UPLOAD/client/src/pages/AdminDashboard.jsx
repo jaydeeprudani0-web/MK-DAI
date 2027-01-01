@@ -137,10 +137,10 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, vep
             <div>
               <h2 className="card-title" style={{ color: '#065f46' }}>
                 <Calculator size={18} color="#059669" />
-                Karigar Majuri Calculator (Current Weight &rarr; Indian ₹)
+                Karigar Majuri Calculator (Rough Weight &rarr; Indian ₹)
               </h2>
               <p className="card-subtitle">
-                Current weight (ct) nakho — Vepari slab pramane automatic majuri Indian Rupees ma dekhase.
+                Rough weight (ct) nakho — Vepari slab pramane automatic majuri Indian Rupees ma dekhase.
               </p>
             </div>
             <Link to="/admin/settings" className="btn btn-outline btn-sm">
@@ -169,7 +169,7 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, vep
                   </select>
                 </div>
                 <div className="field">
-                  <label>Current Weight (Carat) Nakho</label>
+                  <label>Rough Weight (Carat) Nakho</label>
                   <input
                     className="input mono"
                     type="number"
@@ -228,7 +228,7 @@ export default function AdminDashboard({ majuriSlabs = DEFAULT_MAJURI_SLABS, vep
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Carat Slab (Current Weight)</th>
+                      <th>Carat Slab (Rough Weight)</th>
                       <th className="text-right">Rate / Carat (₹)</th>
                       <th className="text-right">Status</th>
                     </tr>

@@ -7,6 +7,7 @@ import {
   Users,
   ClipboardList,
   BarChart3,
+  IndianRupee,
   Settings,
   LogOut,
   ExternalLink,
@@ -18,6 +19,7 @@ export default function AdminLayout({ user, companyName = 'MK Diamond', onLogout
     { to: '/admin/diamonds', label: 'Diamond Packets', icon: Gem },
     { to: '/admin/karigars', label: 'Karigar Master', icon: Users },
     { to: '/admin/transactions', label: 'Issue / Jama Ledger', icon: ClipboardList },
+    { to: '/admin/vepari-billing', label: 'Vepari Billing', icon: IndianRupee },
     { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
     { to: '/admin/settings', label: 'Users & Settings', icon: Settings },
   ];

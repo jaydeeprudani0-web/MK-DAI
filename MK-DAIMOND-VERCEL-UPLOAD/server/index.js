@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -5,7 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
-import { loadDb, getDb, saveDb, resetDb, getDbPath, DEFAULT_MAJURI_SLABS, DEFAULT_SHAPES } from './store.js';
+import { loadDb, getDb, saveDb, resetDb, getDbPath, getStorageInfo, DEFAULT_MAJURI_SLABS, DEFAULT_SHAPES } from './store.js';
 import { signToken, requireAuth, requireAdmin } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,8 +31,17 @@ app.use(
 );
 app.use(express.json({ limit: '5mb' }));
 
-// Initialize persistent database file
-loadDb();
+// Ensure DB is loaded before every API request (live MongoDB Atlas sync or local file)
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/health') return next();
+  try {
+    await loadDb();
+    return next();
+  } catch (err) {
+    console.error('DB load error:', err.message);
+    return res.status(500).json({ error: 'Database connection error: ' + err.message });
+  }
+});
 
 function round3(n) {
   return Math.round((Number(n) || 0) * 1000) / 1000;
@@ -170,13 +180,20 @@ function enrichDiamond(diamond, db) {
     diamond.expectedWeight !== undefined && diamond.expectedWeight !== null
       ? Number(diamond.expectedWeight)
       : Number(diamond.currentWeight ?? diamond.roughWeight ?? 0);
-  const basisWt = Number(diamond.currentWeight ?? expectedWt ?? diamond.roughWeight ?? 0);
-  const majuri = calculateMajuri(basisWt, slabs);
+  // Majuri strictly calculated on Rough Weight ONLY (expectedWeight is for print only)
+  const majuri = calculateMajuri(diamond.roughWeight, slabs);
+  const vepariRate = Number(diamond.vepariRate || 0);
+  const vepariAmount =
+    diamond.vepariAmount !== undefined && diamond.vepariAmount !== null && diamond.vepariAmount !== ''
+      ? round2(diamond.vepariAmount)
+      : round2(Number(diamond.roughWeight || 0) * vepariRate);
   return {
     ...diamond,
     expectedWeight: round3(expectedWt),
     vepariId: vepari?.id || 'vep-default',
     vepariName: vepari?.name || 'MK Diamond (Default)',
+    vepariRate,
+    vepariAmount,
     assignedKarigarName: karigar ? karigar.name : null,
     assignedKarigarCode: karigar ? karigar.code : null,
     assignedKarigarDept: karigar ? karigar.department : null,
@@ -240,14 +257,21 @@ function isSameLocalDay(isoString, refDate = new Date()) {
 }
 
 // ─── Health & Public Config ─────────────────────────────────────────────
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'MK Diamond API', dbPath: path.basename(getDbPath()) });
+app.get('/api/health', async (_req, res) => {
+  const info = getStorageInfo();
+  try {
+    await loadDb();
+    res.json({ ok: true, service: 'MK Diamond API', ...info, connected: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, service: 'MK Diamond API', ...info, connected: false, error: err.message });
+  }
 });
 
 app.get('/api/public/settings', (_req, res) => {
   const db = getDb();
   res.json({
     companyName: db.settings.companyName,
+    companyPhone: db.settings.companyPhone || '9033718186',
     companyTagline: db.settings.companyTagline,
     barcodePrefix: db.settings.barcodePrefix,
     allowOperatorCreatePacket: Boolean(db.settings.allowOperatorCreatePacket),
@@ -263,7 +287,7 @@ app.get('/api/shapes', requireAuth, (_req, res) => {
   res.json({ shapes: getShapes(db) });
 });
 
-app.post('/api/shapes', requireAuth, requireAdmin, (req, res) => {
+app.post('/api/shapes', requireAuth, requireAdmin, async (req, res) => {
   const rawName = String(req.body?.name || '').trim();
   if (!rawName) {
     return res.status(400).json({ error: 'Cut / Shape name is required.' });
@@ -275,11 +299,11 @@ app.post('/api/shapes', requireAuth, requireAdmin, (req, res) => {
   }
   list.push(rawName);
   db.settings.shapes = list;
-  saveDb(db);
+  await saveDb(db);
   res.status(201).json({ shapes: list, added: rawName });
 });
 
-app.delete('/api/shapes/:name', requireAuth, requireAdmin, (req, res) => {
+app.delete('/api/shapes/:name', requireAuth, requireAdmin, async (req, res) => {
   const target = decodeURIComponent(req.params.name || '').trim();
   const db = getDb();
   const list = getShapes(db);
@@ -292,7 +316,7 @@ app.delete('/api/shapes/:name', requireAuth, requireAdmin, (req, res) => {
   }
   list.splice(idx, 1);
   db.settings.shapes = list;
-  saveDb(db);
+  await saveDb(db);
   res.json({ shapes: list });
 });
 
@@ -302,7 +326,7 @@ app.get('/api/veparis', requireAuth, (_req, res) => {
   res.json({ veparis: getVeparis(db) });
 });
 
-app.post('/api/veparis', requireAuth, requireAdmin, (req, res) => {
+app.post('/api/veparis', requireAuth, requireAdmin, async (req, res) => {
   const { name, phone, city, notes, majuriSlabs } = req.body || {};
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: 'Vepari name is required.' });
@@ -325,11 +349,11 @@ app.post('/api/veparis', requireAuth, requireAdmin, (req, res) => {
     createdAt: new Date().toISOString(),
   };
   list.push(vepari);
-  saveDb(db);
+  await saveDb(db);
   res.status(201).json({ vepari });
 });
 
-app.put('/api/veparis/:id', requireAuth, requireAdmin, (req, res) => {
+app.put('/api/veparis/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const list = getVeparis(db);
   const idx = list.findIndex((v) => v.id === req.params.id);
@@ -352,11 +376,11 @@ app.put('/api/veparis/:id', requireAuth, requireAdmin, (req, res) => {
     db.settings.majuriSlabs = nextSlabs.map((s) => ({ ...s }));
   }
 
-  saveDb(db);
+  await saveDb(db);
   res.json({ vepari: list[idx] });
 });
 
-app.delete('/api/veparis/:id', requireAuth, requireAdmin, (req, res) => {
+app.delete('/api/veparis/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const list = getVeparis(db);
   if (list.length <= 1) {
@@ -372,12 +396,12 @@ app.delete('/api/veparis/:id', requireAuth, requireAdmin, (req, res) => {
     if (d.vepariId === req.params.id) d.vepariId = fallbackId;
   }
   list.splice(idx, 1);
-  saveDb(db);
+  await saveDb(db);
   res.json({ ok: true });
 });
 
 // ─── Auth Routes ────────────────────────────────────────────────────────
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { username, password, portal } = req.body || {};
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password are required.' });
@@ -423,7 +447,7 @@ app.get('/api/karigars', requireAuth, (req, res) => {
   res.json({ karigars: list.map((k) => enrichKarigar(k, db)) });
 });
 
-app.post('/api/karigars', requireAuth, requireAdmin, (req, res) => {
+app.post('/api/karigars', requireAuth, requireAdmin, async (req, res) => {
   const { name, code, phone, department, ratePerCarat, notes } = req.body || {};
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: 'Karigar name is required.' });
@@ -447,11 +471,11 @@ app.post('/api/karigars', requireAuth, requireAdmin, (req, res) => {
     createdAt: new Date().toISOString(),
   };
   db.karigars.push(karigar);
-  saveDb(db);
+  await saveDb(db);
   res.status(201).json({ karigar: enrichKarigar(karigar, db) });
 });
 
-app.put('/api/karigars/:id', requireAuth, requireAdmin, (req, res) => {
+app.put('/api/karigars/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const idx = db.karigars.findIndex((k) => k.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Karigar not found.' });
@@ -476,11 +500,11 @@ app.put('/api/karigars/:id', requireAuth, requireAdmin, (req, res) => {
     active: active !== undefined ? Boolean(active) : existing.active,
     notes: notes !== undefined ? String(notes).trim() : existing.notes,
   };
-  saveDb(db);
+  await saveDb(db);
   res.json({ karigar: enrichKarigar(db.karigars[idx], db) });
 });
 
-app.delete('/api/karigars/:id', requireAuth, requireAdmin, (req, res) => {
+app.delete('/api/karigars/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const hasPending = db.diamonds.some(
     (d) => d.status === 'with_karigar' && d.assignedKarigarId === req.params.id
@@ -493,7 +517,7 @@ app.delete('/api/karigars/:id', requireAuth, requireAdmin, (req, res) => {
   const idx = db.karigars.findIndex((k) => k.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Karigar not found.' });
   db.karigars.splice(idx, 1);
-  saveDb(db);
+  await saveDb(db);
   res.json({ ok: true });
 });
 
@@ -605,7 +629,7 @@ app.get('/api/diamonds/:id', requireAuth, (req, res) => {
   res.json({ diamond: enrichDiamond(diamond, db), history });
 });
 
-app.post('/api/diamonds', requireAuth, (req, res) => {
+app.post('/api/diamonds', requireAuth, async (req, res) => {
   const db = getDb();
   if (req.user.role !== 'admin' && !db.settings.allowOperatorCreatePacket) {
     return res.status(403).json({ error: 'Only Admin can create new diamond packets.' });
@@ -621,6 +645,8 @@ app.post('/api/diamonds', requireAuth, (req, res) => {
     expectedWeight,
     currentWeight,
     vepariId,
+    vepariRate,
+    vepariAmount,
     pieces,
     color,
     clarity,
@@ -652,19 +678,26 @@ app.post('/api/diamonds', requireAuth, (req, res) => {
       ? Number(currentWeight)
       : finalRough;
   const resolvedVepari = getVepariById(db, vepariId);
+  const finalVepariRate = Number(vepariRate || 0);
+  const finalVepariAmount =
+    vepariAmount !== undefined && vepariAmount !== '' && vepariAmount !== null
+      ? round2(vepariAmount)
+      : round2(round3(finalRough) * finalVepariRate);
 
   const now = new Date().toISOString();
   const diamond = {
     id: makeId('dm'),
     barcode: finalBarcode,
     kapanNo: String(kapanNo || 'KP-NEW').trim().toUpperCase(),
-    lotNo: String(lotNo || 'L-01').trim().toUpperCase(),
+    lotNo: String(lotNo || '').trim().toUpperCase(),
     jangadNo: String(jangadNo || '').trim().toUpperCase(),
     vepariId: resolvedVepari?.id || 'vep-default',
+    vepariRate: finalVepariRate,
+    vepariAmount: finalVepariAmount,
     shape: String(shape || 'Round').trim(),
     roughWeight: round3(finalRough),
     expectedWeight: round3(finalExpected),
-    currentWeight: round3(finalExpected),
+    currentWeight: round3(finalRough),
     pieces: Math.max(1, Number(pieces || 1)),
     color: String(color || 'E').trim().toUpperCase(),
     clarity: String(clarity || 'VS1').trim().toUpperCase(),
@@ -682,11 +715,11 @@ app.post('/api/diamonds', requireAuth, (req, res) => {
   };
 
   db.diamonds.unshift(diamond);
-  saveDb(db);
+  await saveDb(db);
   res.status(201).json({ diamond: enrichDiamond(diamond, db) });
 });
 
-app.put('/api/diamonds/:id', requireAuth, requireAdmin, (req, res) => {
+app.put('/api/diamonds/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const idx = db.diamonds.findIndex((d) => d.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Diamond packet not found.' });
@@ -709,6 +742,16 @@ app.put('/api/diamonds/:id', requireAuth, requireAdmin, (req, res) => {
     jangadNo: body.jangadNo !== undefined ? String(body.jangadNo).trim().toUpperCase() : existing.jangadNo,
     shape: body.shape !== undefined ? String(body.shape).trim() : existing.shape,
     vepariId: body.vepariId !== undefined ? getVepariById(db, body.vepariId).id : existing.vepariId,
+    vepariRate: body.vepariRate !== undefined ? Number(body.vepariRate || 0) : Number(existing.vepariRate || 0),
+    vepariAmount:
+      body.vepariAmount !== undefined && body.vepariAmount !== ''
+        ? round2(body.vepariAmount)
+        : body.vepariRate !== undefined || body.roughWeight !== undefined
+        ? round2(
+            Number(body.roughWeight !== undefined ? body.roughWeight : existing.roughWeight || 0) *
+              Number(body.vepariRate !== undefined ? body.vepariRate : existing.vepariRate || 0)
+          )
+        : existing.vepariAmount ?? 0,
     roughWeight: body.roughWeight !== undefined ? round3(body.roughWeight) : existing.roughWeight,
     expectedWeight:
       body.expectedWeight !== undefined
@@ -733,21 +776,21 @@ app.put('/api/diamonds/:id', requireAuth, requireAdmin, (req, res) => {
     notes: body.notes !== undefined ? String(body.notes).trim() : existing.notes,
     updatedAt: new Date().toISOString(),
   };
-  saveDb(db);
+  await saveDb(db);
   res.json({ diamond: enrichDiamond(db.diamonds[idx], db) });
 });
 
-app.delete('/api/diamonds/:id', requireAuth, requireAdmin, (req, res) => {
+app.delete('/api/diamonds/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const idx = db.diamonds.findIndex((d) => d.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Diamond packet not found.' });
   db.diamonds.splice(idx, 1);
-  saveDb(db);
+  await saveDb(db);
   res.json({ ok: true });
 });
 
 // ─── Karigar Issue & Jama Transactions ──────────────────────────────────
-app.post('/api/transactions/issue', requireAuth, (req, res) => {
+app.post('/api/transactions/issue', requireAuth, async (req, res) => {
   const { diamondId, barcode, karigarId, stage, issueWeight, pieces, notes } = req.body || {};
   const db = getDb();
 
@@ -795,7 +838,7 @@ app.post('/api/transactions/issue', requireAuth, (req, res) => {
   };
 
   db.transactions.unshift(tx);
-  saveDb(db);
+  await saveDb(db);
 
   res.status(201).json({
     message: `${diamond.barcode} assigned to ${karigar.name} (${chosenStage}).`,
@@ -804,7 +847,7 @@ app.post('/api/transactions/issue', requireAuth, (req, res) => {
   });
 });
 
-app.post('/api/transactions/jama', requireAuth, (req, res) => {
+app.post('/api/transactions/jama', requireAuth, async (req, res) => {
   const {
     diamondId,
     barcode,
@@ -850,10 +893,11 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
 
   const loss = round3(Math.max(0, issueWt - finalJamaWt));
   const lossPercent = issueWt > 0 ? round2((loss / issueWt) * 100) : 0;
-  // Majuri strictly calculated on current / return weight (finalJamaWt) ONLY
-  const currentMajuri = calculateMajuri(finalJamaWt, getSlabsForVepari(db, diamond.vepariId));
-  const appliedRate = currentMajuri.ratePerCarat || Number(karigar.ratePerCarat || 0);
-  const autoLabour = round2(finalJamaWt * appliedRate);
+  // Majuri strictly calculated on Rough Weight ONLY (expectedWeight is for print only)
+  const roughWt = Number(diamond.roughWeight || 0);
+  const roughMajuri = calculateMajuri(roughWt, getSlabsForVepari(db, diamond.vepariId));
+  const appliedRate = roughMajuri.ratePerCarat || Number(karigar.ratePerCarat || 0);
+  const autoLabour = round2(roughWt * appliedRate);
   const labourAmount =
     labourAmountOverride !== undefined && labourAmountOverride !== ''
       ? round2(Math.max(0, Number(labourAmountOverride)))
@@ -907,8 +951,8 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
     weightLoss: loss,
     lossPercent,
     ratePerCarat: appliedRate,
-    majuriSlabLabel: currentMajuri.slabLabel,
-    majuriWeightBasis: finalJamaWt,
+    majuriSlabLabel: roughMajuri.slabLabel,
+    majuriWeightBasis: roughWt,
     roughWeight: diamond.roughWeight,
     labourAmount,
     pieces: Number(pieces || diamond.pieces || 1),
@@ -918,7 +962,7 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
   };
 
   db.transactions.unshift(tx);
-  saveDb(db);
+  await saveDb(db);
 
   res.status(201).json({
     message: `Return Jama saved for ${diamond.barcode} from ${karigar.name} (Loss: ${loss} ct • ${condition.toUpperCase()}).`,
@@ -934,7 +978,7 @@ app.post('/api/transactions/jama', requireAuth, (req, res) => {
 });
 
 // ─── HPHT Issue & HPHT Jama Routes ──────────────────────────────────────
-app.post('/api/transactions/hpht-issue', requireAuth, (req, res) => {
+app.post('/api/transactions/hpht-issue', requireAuth, async (req, res) => {
   const { diamondId, barcode, hphtParty, karigarId, issueWeight, pieces, notes } = req.body || {};
   const db = getDb();
 
@@ -985,7 +1029,7 @@ app.post('/api/transactions/hpht-issue', requireAuth, (req, res) => {
   };
 
   db.transactions.unshift(tx);
-  saveDb(db);
+  await saveDb(db);
 
   res.status(201).json({
     message: `${diamond.barcode} issued to HPHT (${partyName}).`,
@@ -994,7 +1038,7 @@ app.post('/api/transactions/hpht-issue', requireAuth, (req, res) => {
   });
 });
 
-app.post('/api/transactions/hpht-jama', requireAuth, (req, res) => {
+app.post('/api/transactions/hpht-jama', requireAuth, async (req, res) => {
   const {
     diamondId,
     barcode,
@@ -1088,7 +1132,7 @@ app.post('/api/transactions/hpht-jama', requireAuth, (req, res) => {
   };
 
   db.transactions.unshift(tx);
-  saveDb(db);
+  await saveDb(db);
 
   res.status(201).json({
     message: `HPHT Jama saved for ${diamond.barcode} (${partyName} • Loss: ${loss} ct).`,
@@ -1185,11 +1229,7 @@ app.get('/api/admin/dashboard', requireAuth, requireAdmin, (_req, res) => {
   const totalEstimatedMajuri = round2(
     db.diamonds.reduce(
       (s, d) =>
-        s +
-        calculateMajuri(
-          d.currentWeight ?? d.expectedWeight ?? d.roughWeight,
-          getSlabsForVepari(db, d.vepariId)
-        ).totalMajuri,
+        s + calculateMajuri(d.roughWeight, getSlabsForVepari(db, d.vepariId)).totalMajuri,
       0
     )
   );
@@ -1354,12 +1394,75 @@ app.get('/api/admin/reports/karigars', requireAuth, requireAdmin, (req, res) => 
   res.json({ rows, totals, recentCompleted });
 });
 
+// ─── Monthly Vepari Billing Report (Ketla Paisa Levana) ──────────────────
+app.get('/api/admin/reports/vepari-billing', requireAuth, requireAdmin, (req, res) => {
+  const db = getDb();
+  const { month, vepariId } = req.query; // month format: YYYY-MM or 'all'
+
+  let items = db.diamonds.slice();
+  if (month && month !== 'all') {
+    items = items.filter((d) => String(d.createdAt || '').slice(0, 7) === String(month));
+  }
+  if (vepariId && vepariId !== 'all') {
+    items = items.filter((d) => (d.vepariId || 'vep-default') === vepariId);
+  }
+
+  const enrichedPackets = items
+    .map((d) => enrichDiamond(d, db))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  const targetVeparis =
+    vepariId && vepariId !== 'all'
+      ? getVeparis(db).filter((v) => v.id === vepariId)
+      : getVeparis(db);
+
+  const rows = targetVeparis.map((v) => {
+    const vPackets = enrichedPackets.filter((p) => p.vepariId === v.id);
+    const totalRoughWeight = round3(vPackets.reduce((s, p) => s + Number(p.roughWeight || 0), 0));
+    const totalExpectedWeight = round3(
+      vPackets.reduce((s, p) => s + Number(p.expectedWeight || 0), 0)
+    );
+    const totalVepariAmount = round2(
+      vPackets.reduce((s, p) => s + Number(p.vepariAmount || 0), 0)
+    );
+    const avgRate =
+      totalRoughWeight > 0 ? round2(totalVepariAmount / totalRoughWeight) : 0;
+    return {
+      vepariId: v.id,
+      vepariName: v.name,
+      city: v.city || '',
+      phone: v.phone || '',
+      packetCount: vPackets.length,
+      totalPieces: vPackets.reduce((s, p) => s + Number(p.pieces || 1), 0),
+      totalRoughWeight,
+      totalExpectedWeight,
+      avgRate,
+      totalVepariAmount,
+    };
+  });
+
+  rows.sort((a, b) => b.totalVepariAmount - a.totalVepariAmount || b.packetCount - a.packetCount);
+
+  const totalRoughAll = round3(rows.reduce((s, r) => s + r.totalRoughWeight, 0));
+  const totalAmountAll = round2(rows.reduce((s, r) => s + r.totalVepariAmount, 0));
+  const totals = {
+    packetCount: rows.reduce((s, r) => s + r.packetCount, 0),
+    totalPieces: rows.reduce((s, r) => s + r.totalPieces, 0),
+    totalRoughWeight: totalRoughAll,
+    totalExpectedWeight: round3(rows.reduce((s, r) => s + r.totalExpectedWeight, 0)),
+    avgRate: totalRoughAll > 0 ? round2(totalAmountAll / totalRoughAll) : 0,
+    totalVepariAmount: totalAmountAll,
+  };
+
+  res.json({ rows, totals, packets: enrichedPackets });
+});
+
 app.get('/api/admin/users', requireAuth, requireAdmin, (_req, res) => {
   const db = getDb();
   res.json({ users: db.users.map(sanitizeUser) });
 });
 
-app.post('/api/admin/users', requireAuth, requireAdmin, (req, res) => {
+app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
   const { username, name, password, role } = req.body || {};
   if (!username || !password || !name) {
     return res.status(400).json({ error: 'Name, username, and password are required.' });
@@ -1380,11 +1483,11 @@ app.post('/api/admin/users', requireAuth, requireAdmin, (req, res) => {
     createdAt: new Date().toISOString(),
   };
   db.users.push(user);
-  saveDb(db);
+  await saveDb(db);
   res.status(201).json({ user: sanitizeUser(user) });
 });
 
-app.patch('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
+app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const idx = db.users.findIndex((u) => u.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'User not found.' });
@@ -1401,11 +1504,11 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
   if (password && String(password).length >= 4) {
     db.users[idx].passwordHash = bcrypt.hashSync(String(password), 10);
   }
-  saveDb(db);
+  await saveDb(db);
   res.json({ user: sanitizeUser(db.users[idx]) });
 });
 
-app.delete('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
+app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   if (req.params.id === req.user.sub) {
     return res.status(400).json({ error: 'You cannot delete your own account.' });
@@ -1413,7 +1516,7 @@ app.delete('/api/admin/users/:id', requireAuth, requireAdmin, (req, res) => {
   const idx = db.users.findIndex((u) => u.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'User not found.' });
   db.users.splice(idx, 1);
-  saveDb(db);
+  await saveDb(db);
   res.json({ ok: true });
 });
 
@@ -1422,10 +1525,11 @@ app.get('/api/admin/settings', requireAuth, requireAdmin, (_req, res) => {
   res.json({ settings: db.settings });
 });
 
-app.put('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
+app.put('/api/admin/settings', requireAuth, requireAdmin, async (req, res) => {
   const db = getDb();
   const {
     companyName,
+    companyPhone,
     companyTagline,
     barcodePrefix,
     defaultCity,
@@ -1433,6 +1537,7 @@ app.put('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
     majuriSlabs,
   } = req.body || {};
   if (companyName !== undefined) db.settings.companyName = String(companyName).trim() || 'MK Diamond';
+  if (companyPhone !== undefined) db.settings.companyPhone = String(companyPhone).trim() || '9033718186';
   if (companyTagline !== undefined) db.settings.companyTagline = String(companyTagline).trim();
   if (barcodePrefix !== undefined) {
     db.settings.barcodePrefix =
@@ -1464,7 +1569,7 @@ app.put('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
       })
       .sort((a, b) => a.minCarat - b.minCarat);
   }
-  saveDb(db);
+  await saveDb(db);
   res.json({ settings: db.settings });
 });
 
@@ -1485,8 +1590,8 @@ app.get('/api/admin/backup', requireAuth, requireAdmin, (_req, res) => {
   res.send(JSON.stringify(safeExport, null, 2));
 });
 
-app.post('/api/admin/reset-demo', requireAuth, requireAdmin, (_req, res) => {
-  resetDb();
+app.post('/api/admin/reset-demo', requireAuth, requireAdmin, async (_req, res) => {
+  await resetDb();
   res.json({ ok: true, message: 'Demo database has been reset.' });
 });
 
@@ -1500,10 +1605,15 @@ if (!process.env.VERCEL && fs.existsSync(clientDist)) {
   });
 }
 
+app.use((err, _req, res, _next) => {
+  console.error('Unhandled API error:', err);
+  res.status(500).json({ error: err?.message || 'Internal server error' });
+});
+
 if (!process.env.VERCEL) {
   app.listen(PORT, HOST, () => {
     console.log(`💎 MK Diamond server running on http://${HOST}:${PORT}`);
-    console.log(`📦 Persistent DB: ${getDbPath()}`);
+    console.log(`📦 Storage: ${getStorageInfo().storage.toUpperCase()} (${getDbPath()})`);
   });
 }
 

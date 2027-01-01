@@ -3,49 +3,58 @@ import { Printer, X } from 'lucide-react';
 import BarcodeSvg from './BarcodeSvg.jsx';
 import { formatCarat } from '../api.js';
 
-export default function LabelPrintModal({ diamond, companyName = 'MK Diamond', onClose }) {
+export default function LabelPrintModal({
+  diamond,
+  companyName = 'MK Diamond',
+  companyPhone = '9033718186',
+  onClose,
+}) {
   if (!diamond) return null;
   const expectedWt = diamond.expectedWeight ?? diamond.currentWeight ?? diamond.roughWeight;
+  const displayPhone = companyPhone || '9033718186';
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 className="card-title">
             <Printer size={18} />
-            Print Packet Barcode Label
+            Print Packet Barcode Label (4&quot; &times; 2&quot;)
           </h3>
           <button className="icon-btn" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
         <div className="modal-body">
-          <div className="barcode-sticker printable-sticker">
-            <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              {companyName}
+          <div className="barcode-sticker barcode-sticker-4x2 printable-sticker">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: 3, marginBottom: 4 }}>
+              <span style={{ fontWeight: 800, fontSize: 13, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                {companyName}
+              </span>
+              <span className="mono" style={{ fontWeight: 800, fontSize: 11.5, color: '#0f172a' }}>
+                Mob: {displayPhone}
+              </span>
             </div>
-            <div style={{ fontSize: 11, color: '#475569', marginBottom: 4 }}>
-              Kapan: <strong>{diamond.kapanNo}</strong> &bull; Lot: <strong>{diamond.lotNo}</strong>
-              {diamond.jangadNo ? (
-                <>
-                  {' '}
-                  &bull; Jgd: <strong>{diamond.jangadNo}</strong>
-                </>
+
+            <div style={{ fontSize: 11, color: '#334155', marginBottom: 2, display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+              <span>Kapan: <strong>{diamond.kapanNo}</strong></span>
+              {diamond.vepariName ? (
+                <span style={{ fontWeight: 700, color: '#1e3a8a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {diamond.vepariName}
+                </span>
               ) : null}
             </div>
-            {diamond.vepariName && (
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#1e3a8a', marginBottom: 4 }}>
-                Vepari: {diamond.vepariName}
-              </div>
-            )}
-            <BarcodeSvg value={diamond.barcode} height={50} width={1.85} fontSize={13} />
+
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <BarcodeSvg value={diamond.barcode} height={42} width={2.1} fontSize={13} />
+            </div>
+
             <div
               style={{
                 display: 'grid',
                 gridTemplateColumns: '1fr 1fr',
                 gap: 6,
-                marginTop: 6,
-                padding: '5px 8px',
+                padding: '3px 4px',
                 borderTop: '1px solid #cbd5e1',
                 fontSize: 11,
                 fontWeight: 700,
@@ -58,7 +67,8 @@ export default function LabelPrintModal({ diamond, companyName = 'MK Diamond', o
                 Expected Wt: <span className="mono">{formatCarat(expectedWt)} ct</span>
               </div>
             </div>
-            <div className="sticker-meta" style={{ marginTop: 2, paddingTop: 5 }}>
+
+            <div className="sticker-meta" style={{ marginTop: 1, paddingTop: 3, fontSize: 10.5 }}>
               <span>{diamond.shape}</span>
               <span>
                 {diamond.color} / {diamond.clarity} / {diamond.cut}
@@ -66,8 +76,8 @@ export default function LabelPrintModal({ diamond, companyName = 'MK Diamond', o
               <span className="mono">{diamond.pieces || 1} pcs</span>
             </div>
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', marginTop: 14 }}>
-            Sticker ma <strong>Rough Weight</strong> ane <strong>Expected Weight</strong> banne print thase (Thermal 50×25mm / 75×38mm &amp; A4 supported).
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', marginTop: 12 }}>
+            Exact <strong>4&quot; &times; 2&quot;</strong> thermal sticker size with permanent <strong>Mob: {displayPhone}</strong>, <strong>Rough Wt</strong>, and <strong>Expected Wt</strong>.
           </p>
         </div>
         <div className="modal-footer">
@@ -76,7 +86,7 @@ export default function LabelPrintModal({ diamond, companyName = 'MK Diamond', o
           </button>
           <button className="btn btn-primary" onClick={() => window.print()}>
             <Printer size={16} />
-            Print Sticker
+            Print 4&times;2 Sticker
           </button>
         </div>
       </div>

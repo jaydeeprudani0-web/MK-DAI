@@ -5,8 +5,9 @@ import { apiRequest, DEFAULT_MAJURI_SLABS, DIAMOND_SHAPES } from '../api.js';
 export default function AdminSettings({ onSettingsChanged, onVeparisChanged, onShapesChanged, addToast }) {
   const [settings, setSettings] = useState({
     companyName: 'MK Diamond',
+    companyPhone: '9033718186',
     companyTagline: '',
-    barcodePrefix: 'MDD',
+    barcodePrefix: '',
     defaultCity: 'Surat',
     allowOperatorCreatePacket: true,
     majuriSlabs: DEFAULT_MAJURI_SLABS,
@@ -311,7 +312,7 @@ export default function AdminSettings({ onSettingsChanged, onVeparisChanged, onS
             <div>
               <h2 className="card-title" style={{ color: '#065f46' }}>
                 <IndianRupee size={17} color="#059669" />
-                Vepari-Wise Majuri Rate Slabs (Current Weight &rarr; ₹/Carat)
+                Vepari-Wise Majuri Rate Slabs (Rough Weight &rarr; ₹/Carat)
               </h2>
               <p className="card-subtitle">
                 Darek Vepari mate alag alag majuri slab set karo — select karo, rate badlo, ane Save Slabs dabavo.
@@ -453,31 +454,31 @@ export default function AdminSettings({ onSettingsChanged, onVeparisChanged, onS
               <h2 className="card-title">Company &amp; Barcode Settings</h2>
             </div>
             <form onSubmit={saveSettings} className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="field">
-                <label>Company Name</label>
-                <input
-                  className="input"
-                  value={settings.companyName}
-                  onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
-                />
-              </div>
               <div className="form-grid-2">
                 <div className="field">
-                  <label>Barcode Prefix</label>
+                  <label>Company Name</label>
                   <input
-                    className="input mono"
-                    value={settings.barcodePrefix}
-                    onChange={(e) => setSettings({ ...settings, barcodePrefix: e.target.value })}
+                    className="input"
+                    value={settings.companyName}
+                    onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
                   />
                 </div>
                 <div className="field">
-                  <label>City</label>
+                  <label>Mobile No (Barcode Sticker Print)</label>
                   <input
-                    className="input"
-                    value={settings.defaultCity || ''}
-                    onChange={(e) => setSettings({ ...settings, defaultCity: e.target.value })}
+                    className="input mono"
+                    value={settings.companyPhone ?? '9033718186'}
+                    onChange={(e) => setSettings({ ...settings, companyPhone: e.target.value })}
                   />
                 </div>
+              </div>
+              <div className="field">
+                <label>City</label>
+                <input
+                  className="input"
+                  value={settings.defaultCity || ''}
+                  onChange={(e) => setSettings({ ...settings, defaultCity: e.target.value })}
+                />
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
                 <input

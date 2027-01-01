@@ -1050,12 +1050,24 @@ table.table tbody tr:hover {
 .barcode-sticker {
   border: 2px solid #0f172a;
   border-radius: 8px;
-  padding: 14px 16px;
+  padding: 10px 14px;
   background: #fff;
   color: #000;
-  max-width: 340px;
+  width: 100%;
+  max-width: 384px;
   margin: 0 auto;
   text-align: center;
+}
+
+.barcode-sticker-4x2 {
+  width: 4in;
+  height: 2in;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 12px;
+  box-sizing: border-box;
 }
 
 .sticker-meta {
@@ -1142,8 +1154,12 @@ table.table tbody tr:hover {
   }
 }
 
-/* ── Print Styles (Barcode Sticker) ──────────────────── */
+/* ── Print Styles (4x2 Barcode Sticker) ──────────────── */
 @media print {
+  @page {
+    size: 4in 2in;
+    margin: 0;
+  }
   body * {
     visibility: hidden;
   }
@@ -1153,9 +1169,11 @@ table.table tbody tr:hover {
   }
   .printable-sticker {
     position: fixed;
-    left: 16px;
-    top: 16px;
-    width: 300px;
+    left: 0;
+    top: 0;
+    width: 4in;
+    height: 2in;
     box-shadow: none;
+    border-radius: 0;
   }
 }

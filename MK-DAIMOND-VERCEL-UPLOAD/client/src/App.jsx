@@ -11,11 +11,13 @@ import AdminDiamonds from './pages/AdminDiamonds.jsx';
 import AdminKarigars from './pages/AdminKarigars.jsx';
 import AdminTransactions from './pages/AdminTransactions.jsx';
 import AdminReports from './pages/AdminReports.jsx';
+import AdminVepariBilling from './pages/AdminVepariBilling.jsx';
 import AdminSettings from './pages/AdminSettings.jsx';
 
 export default function App() {
   const [settings, setSettings] = useState({
     companyName: 'MK Diamond',
+    companyPhone: '9033718186',
     companyTagline: 'Diamond Packet, Barcode & Karigar Jama System',
     allowOperatorCreatePacket: true,
     veparis: [],
@@ -143,6 +145,7 @@ export default function App() {
             element={
               <AdminDiamonds
                 companyName={settings.companyName}
+                companyPhone={settings.companyPhone || '9033718186'}
                 majuriSlabs={settings.majuriSlabs}
                 veparis={settings.veparis || []}
                 shapes={settings.shapes || []}
@@ -155,6 +158,7 @@ export default function App() {
           />
           <Route path="karigars" element={<AdminKarigars addToast={addToast} />} />
           <Route path="transactions" element={<AdminTransactions addToast={addToast} />} />
+          <Route path="vepari-billing" element={<AdminVepariBilling addToast={addToast} />} />
           <Route path="reports" element={<AdminReports addToast={addToast} />} />
           <Route
             path="settings"

@@ -7,6 +7,7 @@ import NewDiamondModal from '../components/NewDiamondModal.jsx';
 
 export default function AdminDiamonds({
   companyName,
+  companyPhone = '9033718186',
   majuriSlabs = DEFAULT_MAJURI_SLABS,
   veparis = [],
   shapes = [],
@@ -172,9 +173,9 @@ export default function AdminDiamonds({
                         {d.barcode}
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{d.kapanNo} / {d.lotNo}</div>
+                        <div style={{ fontWeight: 600 }}>{d.kapanNo}{d.lotNo ? ` / ${d.lotNo}` : ''}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {d.vepariName ? `${d.vepariName} • ` : ''}{d.jangadNo || '—'}
+                          {d.vepariName || 'Default'}{d.vepariRate > 0 ? ` • Bhav: ₹${d.vepariRate}/ct` : ''}
                         </div>
                       </td>
                       <td>
@@ -245,7 +246,12 @@ export default function AdminDiamonds({
       )}
 
       {printItem && (
-        <LabelPrintModal diamond={printItem} companyName={companyName} onClose={() => setPrintItem(null)} />
+        <LabelPrintModal
+          diamond={printItem}
+          companyName={companyName}
+          companyPhone={companyPhone}
+          onClose={() => setPrintItem(null)}
+        />
       )}
     </>
   );
